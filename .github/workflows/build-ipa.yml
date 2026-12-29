@@ -20,20 +20,21 @@ on:
           - unsigned
           - signed
       run_tests:
-        description: "Run XCTest unit tests on iOS Simulator before building IPA"
+        description: "Run XCTest unit tests on iOS Simulator before releasing IPA"
         required: false
         default: true
         type: boolean
       runner:
-        description: "GitHub macOS runner image"
+        description: "GitHub macOS runner image (Apple Silicon macos-26 is fastest)"
         required: false
-        default: "macos-26-intel"
+        default: "macos-26"
         type: choice
         options:
-          - macos-26-intel
+          - macos-26
           - macos-15
-          - macos-15-intel
           - macos-latest
+          - macos-26-intel
+          - macos-15-intel
   push:
     branches:
       - master
@@ -48,14 +49,85 @@ on:
 permissions:
   contents: write
 
+env:
+  PROJECT: Aftershock.xcodeproj
+  SCHEME: Aftershock
+
 jobs:
+  test:
+    name: Run Unit Tests
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 20
+    concurrency:
+      group: ${{ github.workflow }}-test-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run unit tests on iOS Simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          SIM_UDID=$(xcrun simctl list devices available iPhone -j | python3 -c '
+          import json, re, sys
+          data = json.load(sys.stdin)
+
+          def runtime_key(name):
+              nums = [int(n) for n in re.findall(r"\d+", name)]
+              return tuple(nums) if nums else (0,)
+
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              rkey = runtime_key(runtime)
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      booted = 1 if d.get("state") == "Booted" else 0
+                      candidates.append((booted, rkey, d["udid"], d.get("name", "")))
+
+          if not candidates:
+              sys.exit(1)
+
+          candidates.sort(reverse=True)
+          print(candidates[0][2])
+          ')
+          echo "Running tests on Simulator UDID: ${SIM_UDID}"
+          xcodebuild test \
+            -project "${PROJECT}" \
+            -scheme "${SCHEME}" \
+            -destination "platform=iOS Simulator,id=${SIM_UDID}" \
+            -derivedDataPath build/DerivedData \
+            -parallel-testing-enabled NO \
+            -disable-concurrent-destination-testing \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            ENABLE_CODE_COVERAGE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM=""
+
   build-ipa:
     name: Build Aftershock IPA
-    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 20
+    concurrency:
+      group: ${{ github.workflow }}-build-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-    env:
-      PROJECT: Aftershock.xcodeproj
-      SCHEME: Aftershock
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      build_version: ${{ steps.meta.outputs.build_version }}
+      min_os_version: ${{ steps.meta.outputs.min_os_version }}
+      configuration: ${{ steps.meta.outputs.configuration }}
+      signing_mode: ${{ steps.meta.outputs.signing_mode }}
+      ipa_name: ${{ steps.meta.outputs.ipa_name }}
+      ipa_size: ${{ steps.package_meta.outputs.ipa_size }}
+      ipa_sha256: ${{ steps.package_meta.outputs.ipa_sha256 }}
 
     steps:
       - name: Checkout repository
@@ -64,47 +136,29 @@ jobs:
       - name: Inspect Xcode environment & determine build metadata
         id: meta
         run: |
+          set -euo pipefail
           xcodebuild -version
           VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Aftershock/Info.plist)
           BUILD_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Aftershock/Info.plist)
+          MIN_OS_VERSION=$(grep -m1 "IPHONEOS_DEPLOYMENT_TARGET" Aftershock.xcodeproj/project.pbxproj | sed -E 's/.*= *([^;]+);/\1/' || true)
+          MIN_OS_VERSION="${MIN_OS_VERSION:-12.0}"
           CONFIG="${{ inputs.configuration || 'Release' }}"
           SIGNING="${{ inputs.signing_mode || 'unsigned' }}"
+          IPA_NAME="Aftershock-${VERSION}-${SIGNING}.ipa"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "build_version=${BUILD_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "min_os_version=${MIN_OS_VERSION}" >> "$GITHUB_OUTPUT"
           echo "configuration=${CONFIG}" >> "$GITHUB_OUTPUT"
           echo "signing_mode=${SIGNING}" >> "$GITHUB_OUTPUT"
-          echo "Building Aftershock v${VERSION} (${BUILD_VERSION}, ${CONFIG}, ${SIGNING})"
-
-      - name: Run unit tests on iOS Simulator
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
-        run: |
-          SIM_UDID=$(xcrun simctl list devices available iPhone -j | python3 -c '
-          import json, sys
-          data = json.load(sys.stdin)
-          for runtime, devices in sorted(data.get("devices", {}).items(), reverse=True):
-              if "iOS" not in runtime:
-                  continue
-              for d in devices:
-                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
-                      print(d["udid"])
-                      sys.exit(0)
-          sys.exit(1)
-          ')
-          echo "Running tests on Simulator UDID: ${SIM_UDID}"
-          xcodebuild test \
-            -project "${PROJECT}" \
-            -scheme "${SCHEME}" \
-            -destination "platform=iOS Simulator,id=${SIM_UDID}" \
-            CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_REQUIRED=NO \
-            DEVELOPMENT_TEAM=""
+          echo "ipa_name=${IPA_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Building Aftershock v${VERSION} (build ${BUILD_VERSION}, iOS ${MIN_OS_VERSION}+, ${CONFIG}, ${SIGNING})"
 
       - name: Build unsigned IPA (for AltStore / Sideloadly / TrollStore)
         if: ${{ steps.meta.outputs.signing_mode == 'unsigned' }}
         run: |
           set -euo pipefail
           CONFIG="${{ steps.meta.outputs.configuration }}"
-          VERSION="${{ steps.meta.outputs.version }}"
+          IPA_NAME="${{ steps.meta.outputs.ipa_name }}"
 
           xcodebuild build \
             -project "${PROJECT}" \
@@ -113,6 +167,8 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
@@ -125,11 +181,8 @@ jobs:
           mkdir -p build/Payload build/output
           cp -R "${APP_PATH}" build/Payload/Aftershock.app
 
-          IPA_NAME="Aftershock-${VERSION}-unsigned.ipa"
-          (cd build && zip -r -y -9 "output/${IPA_NAME}" Payload)
+          (cd build && zip -r -y -5 -q "output/${IPA_NAME}" Payload)
           ls -lh "build/output/${IPA_NAME}"
-          echo "ipa_path=build/output/${IPA_NAME}" >> "$GITHUB_ENV"
-          echo "ipa_name=${IPA_NAME}" >> "$GITHUB_ENV"
 
       - name: Build signed IPA (requires Apple Developer signing secrets)
         if: ${{ steps.meta.outputs.signing_mode == 'signed' }}
@@ -146,7 +199,7 @@ jobs:
           fi
 
           CONFIG="${{ steps.meta.outputs.configuration }}"
-          VERSION="${{ steps.meta.outputs.version }}"
+          IPA_NAME="${{ steps.meta.outputs.ipa_name }}"
           EXPORT_METHOD="${IOS_EXPORT_METHOD:-ad-hoc}"
 
           KEYCHAIN_PATH="${RUNNER_TEMP}/aftershock-signing.keychain-db"
@@ -181,6 +234,7 @@ jobs:
             -configuration "${CONFIG}" \
             -sdk iphoneos \
             -archivePath build/Aftershock.xcarchive \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             DEVELOPMENT_TEAM="${TEAM_ID}" \
             PRODUCT_BUNDLE_IDENTIFIER="${BUNDLE_ID}" \
             CODE_SIGN_STYLE=Manual \
@@ -212,12 +266,9 @@ jobs:
             -exportPath build/export \
             -exportOptionsPlist build/ExportOptions.plist
 
-          IPA_NAME="Aftershock-${VERSION}-signed.ipa"
           EXPORTED_IPA=$(find build/export -name "*.ipa" | head -n 1)
           cp "${EXPORTED_IPA}" "build/output/${IPA_NAME}"
           ls -lh "build/output/${IPA_NAME}"
-          echo "ipa_path=build/output/${IPA_NAME}" >> "$GITHUB_ENV"
-          echo "ipa_name=${IPA_NAME}" >> "$GITHUB_ENV"
 
       - name: Clean up temporary signing keychain
         if: always() && steps.meta.outputs.signing_mode == 'signed'
@@ -225,26 +276,66 @@ jobs:
           security delete-keychain "${RUNNER_TEMP}/aftershock-signing.keychain-db" || true
           rm -f "${RUNNER_TEMP}/cert.p12" "${RUNNER_TEMP}/profile.mobileprovision" "${RUNNER_TEMP}/profile.plist"
 
+      - name: Compute IPA size and SHA-256
+        id: package_meta
+        run: |
+          set -euo pipefail
+          IPA_PATH="build/output/${{ steps.meta.outputs.ipa_name }}"
+          test -f "${IPA_PATH}"
+          IPA_SIZE=$(stat -f%z "${IPA_PATH}")
+          IPA_SHA256=$(shasum -a 256 "${IPA_PATH}" | awk '{print $1}')
+          echo "ipa_size=${IPA_SIZE}" >> "$GITHUB_OUTPUT"
+          echo "ipa_sha256=${IPA_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "IPA: ${IPA_PATH} (${IPA_SIZE} bytes, sha256=${IPA_SHA256})"
+
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.ipa_name }}
-          path: ${{ env.ipa_path }}
+          name: ${{ steps.meta.outputs.ipa_name }}
+          path: build/output/${{ steps.meta.outputs.ipa_name }}
           retention-days: 30
+          compression-level: 0
+
+  publish:
+    name: Publish GitHub Release & Update apps.json
+    needs: [build-ipa, test]
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.event_name != 'pull_request' &&
+      needs.build-ipa.result == 'success' &&
+      (needs.test.result == 'success' || needs.test.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch || 'master' }}
+          fetch-depth: 1
+
+      - name: Download built IPA artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build-ipa.outputs.ipa_name }}
+          path: ${{ runner.temp }}/ipa
 
       - name: Publish IPA to GitHub Release
         id: release
-        if: ${{ github.event_name != 'pull_request' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          VERSION="${{ steps.meta.outputs.version }}"
-          BUILD_VERSION="${{ steps.meta.outputs.build_version }}"
-          CONFIG="${{ steps.meta.outputs.configuration }}"
-          SIGNING="${{ steps.meta.outputs.signing_mode }}"
-          IPA_PATH="${{ env.ipa_path }}"
+          VERSION="${{ needs.build-ipa.outputs.version }}"
+          BUILD_VERSION="${{ needs.build-ipa.outputs.build_version }}"
+          CONFIG="${{ needs.build-ipa.outputs.configuration }}"
+          SIGNING="${{ needs.build-ipa.outputs.signing_mode }}"
+          IPA_NAME="${{ needs.build-ipa.outputs.ipa_name }}"
+          IPA_PATH="${RUNNER_TEMP}/ipa/${IPA_NAME}"
           SHORT_SHA="${GITHUB_SHA:0:7}"
+
+          test -f "${IPA_PATH}"
 
           tag_or_release_exists() {
             local candidate="$1"
@@ -301,96 +392,113 @@ jobs:
             RELEASE_TAG=$(pick_unique_tag "${BASE_TAG}")
           fi
 
-          if [ "${RELEASE_TAG}" = "v${VERSION}" ]; then
-            RELEASE_TITLE="AfterShock iOS ${RELEASE_TAG}"
-          else
-            RELEASE_TITLE="AfterShock iOS ${RELEASE_TAG} (${CONFIG}, ${SIGNING})"
-          fi
-
-          NOTES=$(printf 'Automated iOS IPA build for AfterShock **v%s** (build %s).\n\n- **Tag**: `%s`\n- **Configuration**: `%s`\n- **Signing**: `%s`\n- **Commit**: `%s`\n' \
-            "${VERSION}" "${BUILD_VERSION}" "${RELEASE_TAG}" "${CONFIG}" "${SIGNING}" "${SHORT_SHA}")
-
           if [ "${CONFIG}" != "Release" ] || { [[ "${GITHUB_REF}" != "refs/heads/master" ]] && [[ "${GITHUB_REF}" != "refs/heads/main" ]] && [[ "${GITHUB_REF}" != refs/tags/v* ]]; }; then
             RELEASE_FLAG="--prerelease"
           else
             RELEASE_FLAG="--latest"
           fi
 
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]] && [ "${RELEASE_TAG}" = "${GITHUB_REF_NAME}" ]; then
-            gh release create "${RELEASE_TAG}" "${IPA_PATH}" \
-              --title "${RELEASE_TITLE}" \
-              --notes "${NOTES}" \
-              --generate-notes \
-              "${RELEASE_FLAG}"
-          else
-            gh release create "${RELEASE_TAG}" "${IPA_PATH}" \
-              --target "${GITHUB_SHA}" \
-              --title "${RELEASE_TITLE}" \
-              --notes "${NOTES}" \
-              --generate-notes \
-              "${RELEASE_FLAG}"
+          create_release() {
+            local tag="$1"
+            local title
+            if [ "${tag}" = "v${VERSION}" ]; then
+              title="AfterShock iOS ${tag}"
+            else
+              title="AfterShock iOS ${tag} (${CONFIG}, ${SIGNING})"
+            fi
+
+            local notes
+            notes=$(printf 'Automated iOS IPA build for AfterShock **v%s** (build %s).\n\n- **Tag**: `%s`\n- **Configuration**: `%s`\n- **Signing**: `%s`\n- **Commit**: `%s`\n' \
+              "${VERSION}" "${BUILD_VERSION}" "${tag}" "${CONFIG}" "${SIGNING}" "${SHORT_SHA}")
+
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]] && [ "${tag}" = "${GITHUB_REF_NAME}" ]; then
+              gh release create "${tag}" "${IPA_PATH}" \
+                --title "${title}" \
+                --notes "${notes}" \
+                --generate-notes \
+                "${RELEASE_FLAG}"
+            else
+              gh release create "${tag}" "${IPA_PATH}" \
+                --target "${GITHUB_SHA}" \
+                --title "${title}" \
+                --notes "${notes}" \
+                --generate-notes \
+                "${RELEASE_FLAG}"
+            fi
+          }
+
+          if ! create_release "${RELEASE_TAG}"; then
+            echo "Tag ${RELEASE_TAG} raced with another run; retrying with a fresh unique tag..."
+            RELEASE_TAG=$(pick_unique_tag "${BASE_TAG}")
+            create_release "${RELEASE_TAG}"
           fi
 
+          echo "Published GitHub Release: ${RELEASE_TAG}"
           echo "tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
 
-      - name: Update BariStore apps.json with built IPA size and SHA-256
+      - name: Update BariStore apps.json with latest version, IPA size, and SHA-256
         if: >-
           steps.release.outputs.tag != '' &&
-          steps.meta.outputs.configuration == 'Release' &&
+          needs.build-ipa.outputs.configuration == 'Release' &&
           (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           TAG="${{ steps.release.outputs.tag }}"
-          VERSION="${{ steps.meta.outputs.version }}"
-          BUILD_VERSION="${{ steps.meta.outputs.build_version }}"
-          IPA_PATH="${{ env.ipa_path }}"
-          IPA_NAME="${{ env.ipa_name }}"
-          IPA_SIZE=$(stat -f%z "${IPA_PATH}")
-          IPA_SHA256=$(shasum -a 256 "${IPA_PATH}" | awk '{print $1}')
+          VERSION="${{ needs.build-ipa.outputs.version }}"
+          BUILD_VERSION="${{ needs.build-ipa.outputs.build_version }}"
+          MIN_OS_VERSION="${{ needs.build-ipa.outputs.min_os_version }}"
+          IPA_NAME="${{ needs.build-ipa.outputs.ipa_name }}"
+          IPA_PATH="${RUNNER_TEMP}/ipa/${IPA_NAME}"
+          IPA_SIZE="${{ needs.build-ipa.outputs.ipa_size }}"
+          IPA_SHA256="${{ needs.build-ipa.outputs.ipa_sha256 }}"
           DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${IPA_NAME}"
           NOW_ISO=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          RELEASE_NOTES=$(gh release view "${TAG}" --json body --jq '.body' 2>/dev/null || echo "AfterShock iOS ${VERSION}")
           DEFAULT_BRANCH="${{ github.event.repository.default_branch || 'master' }}"
+          NOTES_FILE="${RUNNER_TEMP}/release_notes.md"
 
-          git fetch origin "${DEFAULT_BRANCH}"
-          git checkout -B "${DEFAULT_BRANCH}" "origin/${DEFAULT_BRANCH}"
+          gh release view "${TAG}" --json body --jq '.body' > "${NOTES_FILE}" 2>/dev/null || echo "AfterShock iOS ${VERSION}" > "${NOTES_FILE}"
 
-          IPA_SIZE="${IPA_SIZE}" IPA_SHA256="${IPA_SHA256}" VERSION="${VERSION}" BUILD_VERSION="${BUILD_VERSION}" \
-          DOWNLOAD_URL="${DOWNLOAD_URL}" NOW_ISO="${NOW_ISO}" RELEASE_NOTES="${RELEASE_NOTES}" \
-          python3 - <<'PY'
-          import json, os
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          with open("apps.json", "r", encoding="utf-8") as f:
-              data = json.load(f)
+          PUSHED=false
+          for attempt in 1 2 3 4 5; do
+            git fetch origin "${DEFAULT_BRANCH}"
+            git checkout -B "${DEFAULT_BRANCH}" "origin/${DEFAULT_BRANCH}"
 
-          entry = {
-              "version": os.environ["VERSION"],
-              "buildVersion": os.environ.get("BUILD_VERSION", "1"),
-              "date": os.environ["NOW_ISO"],
-              "localizedDescription": os.environ["RELEASE_NOTES"].strip() or f"AfterShock iOS {os.environ['VERSION']}",
-              "downloadURL": os.environ["DOWNLOAD_URL"],
-              "size": int(os.environ["IPA_SIZE"]),
-              "sha256": os.environ["IPA_SHA256"],
-              "minOSVersion": "12.0",
-          }
+            python3 .github/scripts/update_apps_json.py \
+              --apps-json apps.json \
+              --version "${VERSION}" \
+              --build-version "${BUILD_VERSION}" \
+              --min-os-version "${MIN_OS_VERSION}" \
+              --download-url "${DOWNLOAD_URL}" \
+              --ipa-path "${IPA_PATH}" \
+              --size "${IPA_SIZE}" \
+              --sha256 "${IPA_SHA256}" \
+              --date "${NOW_ISO}" \
+              --release-notes-file "${NOTES_FILE}"
 
-          app = data["apps"][0]
-          versions = [v for v in app.get("versions", []) if v.get("version") != entry["version"]]
-          versions.insert(0, entry)
-          app["versions"] = versions
-          app["releaseChannels"] = [{"track": "stable", "releases": versions}]
+            if git diff --quiet apps.json; then
+              echo "apps.json is already up to date for ${TAG}."
+              PUSHED=true
+              break
+            fi
 
-          with open("apps.json", "w", encoding="utf-8") as f:
-              json.dump(data, f, indent=2, ensure_ascii=False)
-              f.write("\n")
-          PY
-
-          if ! git diff --quiet apps.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add apps.json
             git commit -m "Update apps.json for ${TAG} [skip ci]"
-            git push origin "${DEFAULT_BRANCH}"
+            if git push origin "${DEFAULT_BRANCH}"; then
+              echo "Pushed apps.json update for ${TAG} on attempt ${attempt}."
+              PUSHED=true
+              break
+            fi
+
+            echo "Push conflict on attempt ${attempt}, rebasing against latest ${DEFAULT_BRANCH}..."
+            sleep 2
+          done
+
+          if [ "${PUSHED}" != "true" ]; then
+            echo "::error::Failed to push updated apps.json after 5 attempts."
+            exit 1
           fi
