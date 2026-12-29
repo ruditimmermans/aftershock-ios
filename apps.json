@@ -138,6 +138,15 @@
   ],
   "news": [
     {
+      "title": "AfterShock iOS 1.5 Released",
+      "identifier": "aftershock-ios-1.5",
+      "caption": "Faster app responsiveness with storage and nodelist caching, smoother scrolling, and %fromfirst placeholder support in message and reply headers to greet recipients by first name.",
+      "date": "2026-12-29T15:39:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
+    {
       "title": "AfterShock iOS 1.0.0 Released",
       "identifier": "aftershock-ios-1.0.0",
       "caption": "Now featuring Binkp (binkd) polling, Type 2+ packet & ARCmail bundle tossing, scheduled auto-poll, local Address Book, and full Dutch localization.",
