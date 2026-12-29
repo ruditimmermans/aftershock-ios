@@ -16,6 +16,7 @@ final class SettingsViewController: UITableViewController {
         case binkdOptions
         case composing
         case appearanceAndStorage
+        case about
         case actions
 
         var title: String? {
@@ -30,6 +31,8 @@ final class SettingsViewController: UITableViewController {
                 return NSLocalizedString("Messages Composing", comment: "")
             case .appearanceAndStorage:
                 return NSLocalizedString("Appearance & Data Storage", comment: "")
+            case .about:
+                return NSLocalizedString("About", comment: "")
             case .actions:
                 return nil
             }
@@ -74,6 +77,7 @@ final class SettingsViewController: UITableViewController {
         case useFixedWidthFont
         case appearanceMode
         case maxMsgNumber
+        case aboutApp
         case resetDefaults
     }
 
@@ -228,6 +232,8 @@ final class SettingsViewController: UITableViewController {
             ]
         case .appearanceAndStorage:
             return [.appearanceMode, .fontSize, .useFixedWidthFont, .maxMsgNumber]
+        case .about:
+            return [.aboutApp]
         case .actions:
             return [.resetDefaults]
         }
@@ -584,6 +590,12 @@ final class SettingsViewController: UITableViewController {
             }
             return cell
 
+        case .aboutApp:
+            let cell = makeValueCell()
+            cell.textLabel?.text = NSLocalizedString("About AfterShock", comment: "")
+            cell.detailTextLabel?.text = "v\(AboutViewController.appVersionString)"
+            return cell
+
         case .resetDefaults:
             let cell = UITableViewCell(style: .default, reuseIdentifier: "ActionCell")
             cell.backgroundColor = AfterShockTheme.groupedCellBackground
@@ -668,6 +680,10 @@ final class SettingsViewController: UITableViewController {
                 }
             }
             navigationController?.pushViewController(picker, animated: true)
+
+        case .aboutApp:
+            let aboutVC = AboutViewController()
+            navigationController?.pushViewController(aboutVC, animated: true)
 
         case .resetDefaults:
             confirmResetDefaults()

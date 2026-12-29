@@ -31,4 +31,21 @@ class AftershockTests: XCTestCase {
         }
     }
 
+    func testAboutViewControllerAndVersion() {
+        XCTAssertEqual(AboutViewController.appVersionString, "1.3")
+        XCTAssertEqual(
+            AboutViewController.repositoryURLString,
+            "https://github.com/ruditimmermans/aftershock-ios"
+        )
+
+        let aboutVC = AboutViewController()
+        aboutVC.loadViewIfNeeded()
+
+        let text = aboutVC.displayedAboutText
+        XCTAssertTrue(text.contains("Anatoly Vdovichev"))
+        XCTAssertTrue(text.contains("Rudi Timmermans (2:292/140.0)"))
+        XCTAssertTrue(text.contains("https://github.com/ruditimmermans/aftershock-ios"))
+        XCTAssertTrue(text.contains("GNU General Public License v3.0 (GPLv3)"))
+    }
+
 }
