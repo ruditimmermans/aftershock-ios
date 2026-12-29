@@ -21,6 +21,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.6",
+          "buildVersion": "8",
+          "date": "2026-12-29T19:00:29Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v1.6** (build 8).\n\n- **Tag**: `v1.6`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `aba9bf6`\n\n## What's Changed\n* v1.6: Fix garbled characters in Echomail/Netmail and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/9\n* Speed up GitHub Actions IPA builds and harden auto-release & apps.json updates by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/10\n* Default GitHub Actions macOS runner to macos-26-intel by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/11\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v1.5...v1.6",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v1.6/Aftershock-1.6-unsigned.ipa",
+          "size": 17047567,
+          "sha256": "923f990647794cab0f3f3fabb8e145c3a4663af990eba59b1b30e4c552f9033e",
+          "minOSVersion": "12.0"
+        },
+        {
           "version": "1.5",
           "buildVersion": "7",
           "date": "2026-12-29T16:01:16Z",
@@ -85,6 +95,16 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "1.6",
+              "buildVersion": "8",
+              "date": "2026-12-29T19:00:29Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v1.6** (build 8).\n\n- **Tag**: `v1.6`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `aba9bf6`\n\n## What's Changed\n* v1.6: Fix garbled characters in Echomail/Netmail and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/9\n* Speed up GitHub Actions IPA builds and harden auto-release & apps.json updates by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/10\n* Default GitHub Actions macOS runner to macos-26-intel by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/11\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v1.5...v1.6",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v1.6/Aftershock-1.6-unsigned.ipa",
+              "size": 17047567,
+              "sha256": "923f990647794cab0f3f3fabb8e145c3a4663af990eba59b1b30e4c552f9033e",
+              "minOSVersion": "12.0"
+            },
             {
               "version": "1.5",
               "buildVersion": "7",
