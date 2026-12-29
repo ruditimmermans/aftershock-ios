@@ -64,6 +64,7 @@ public final class AddressBookStorage {
     private let accessQueue = DispatchQueue(label: "com.asvcorp.Aftershock.AddressBookStorage")
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
+    private var cachedEntries: [AddressBookEntry]?
 
     public init(storageFileURL: URL? = nil) {
         if let customURL = storageFileURL {
@@ -82,7 +83,7 @@ public final class AddressBookStorage {
 
     public func getEntries() -> [AddressBookEntry] {
         return accessQueue.sync {
-            return sortEntries(loadEntriesLocked())
+            return loadEntriesLocked()
         }
     }
 
@@ -136,7 +137,9 @@ public final class AddressBookStorage {
             } else {
                 entries.append(normalized)
             }
-            saveEntriesLocked(sortEntries(entries))
+            let sorted = sortEntries(entries)
+            cachedEntries = sorted
+            saveEntriesLocked(sorted)
         }
 
         postUpdateNotification()
@@ -157,22 +160,36 @@ public final class AddressBookStorage {
     }
 
     public func delete(id: String) {
+        var removed = false
         accessQueue.sync {
             var entries = loadEntriesLocked()
+            let beforeCount = entries.count
             entries.removeAll { $0.id == id }
-            saveEntriesLocked(entries)
+            if entries.count != beforeCount {
+                cachedEntries = entries
+                saveEntriesLocked(entries)
+                removed = true
+            }
         }
-        postUpdateNotification()
+        if removed {
+            postUpdateNotification()
+        }
     }
 
     // MARK: - Persistence Helpers
 
     private func loadEntriesLocked() -> [AddressBookEntry] {
+        if let cached = cachedEntries {
+            return cached
+        }
         guard let data = try? Data(contentsOf: fileURL),
               let entries = try? decoder.decode([AddressBookEntry].self, from: data) else {
+            cachedEntries = []
             return []
         }
-        return entries
+        let sorted = sortEntries(entries)
+        cachedEntries = sorted
+        return sorted
     }
 
     private func saveEntriesLocked(_ entries: [AddressBookEntry]) {

@@ -19,16 +19,14 @@ public class LogMessage {
 
     public let timestamp: TimeInterval
     public let text: String
-
-    public var formattedLine: String {
-        LogMessage.formatterLock.lock()
-        let timeStr = LogMessage.timeFormatter.string(from: Date(timeIntervalSince1970: timestamp))
-        LogMessage.formatterLock.unlock()
-        return "\(timeStr) \(text)"
-    }
+    public let formattedLine: String
 
     init(timestamp: TimeInterval, message: String) {
         self.timestamp = timestamp
         self.text = message
+        LogMessage.formatterLock.lock()
+        let timeStr = LogMessage.timeFormatter.string(from: Date(timeIntervalSince1970: timestamp))
+        LogMessage.formatterLock.unlock()
+        self.formattedLine = "\(timeStr) \(message)"
     }
 }

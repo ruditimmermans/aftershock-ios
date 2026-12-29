@@ -13,6 +13,18 @@ import MobileCoreServices
 final class AreasViewController: UITableViewController, UIDocumentPickerDelegate {
 
     private var echoAreas: [MessageArea] = []
+    private var cachedFontSize: CGFloat = AfterShockTheme.configuredFontSize
+    private var isViewVisible = false
+    private var needsReload = true
+    private lazy var emptyStateLabel: UILabel = {
+        let label = UILabel()
+        label.text = NSLocalizedString("No echo areas yet.\nPoll your uplink or tap ⋮ to add an echo area.", comment: "")
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.font = UIFont.systemFont(ofSize: 15)
+        label.textColor = AfterShockTheme.secondaryText
+        return label
+    }()
 
     init() {
         super.init(style: .plain)
@@ -56,7 +68,7 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
 
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(reloadAreas),
+            selector: #selector(handleDataOrSettingsChanged),
             name: MailStorage.didUpdateNotification,
             object: nil
         )
@@ -66,15 +78,13 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
             name: PollManager.stateChangedNotification,
             object: nil
         )
-
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(reloadAreas),
+            selector: #selector(handleDataOrSettingsChanged),
             name: GlobalSettings.settingsChangedNotification,
             object: nil
         )
 
-        reloadAreas()
         pollStateChanged()
     }
 
@@ -84,7 +94,29 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        reloadAreas()
+        isViewVisible = true
+        if needsReload {
+            reloadAreas()
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        isViewVisible = false
+    }
+
+    @objc private func handleDataOrSettingsChanged() {
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { [weak self] in
+                self?.handleDataOrSettingsChanged()
+            }
+            return
+        }
+        if isViewVisible {
+            reloadAreas()
+        } else {
+            needsReload = true
+        }
     }
 
     @objc private func reloadAreas() {
@@ -94,20 +126,17 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
             }
             return
         }
-        echoAreas = MailStorage.shared.getAreas().filter { !$0.isNetmailFolder }
-        tableView.reloadData()
-
-        if echoAreas.isEmpty {
-            let label = UILabel()
-            label.text = NSLocalizedString("No echo areas yet.\nPoll your uplink or tap ⋮ to add an echo area.", comment: "")
-            label.numberOfLines = 0
-            label.textAlignment = .center
-            label.font = UIFont.systemFont(ofSize: 15)
-            label.textColor = AfterShockTheme.secondaryText
-            tableView.backgroundView = label
-        } else {
-            tableView.backgroundView = nil
+        needsReload = false
+        let newFontSize = AfterShockTheme.configuredFontSize
+        let fontChanged = newFontSize != cachedFontSize
+        cachedFontSize = newFontSize
+        let updatedAreas = MailStorage.shared.getAreas().filter { !$0.isNetmailFolder }
+        if !fontChanged && updatedAreas == echoAreas && (tableView.backgroundView != nil) == updatedAreas.isEmpty {
+            return
         }
+        echoAreas = updatedAreas
+        tableView.reloadData()
+        tableView.backgroundView = echoAreas.isEmpty ? emptyStateLabel : nil
     }
 
     @objc private func pollStateChanged() {
@@ -267,24 +296,33 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { return }
-        let processor = PacketProcessor(storage: .shared)
-        do {
-            let summary = try processor.importAndToss(fileURL: url)
-            reloadAreas()
-            let msg = String(
-                format: NSLocalizedString("Processed %d packet(s): %d message(s) tossed, %d duplicate(s), %d bad.", comment: ""),
-                summary.packetsProcessed,
-                summary.messagesTossed,
-                summary.duplicatesSkipped,
-                summary.badPackets
-            )
-            let alert = UIAlertController(title: NSLocalizedString("Import Complete", comment: ""), message: msg, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-            present(alert, animated: true, completion: nil)
-        } catch {
-            let alert = UIAlertController(title: NSLocalizedString("Import Failed", comment: ""), message: error.localizedDescription, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-            present(alert, animated: true, completion: nil)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let processor = PacketProcessor(storage: .shared)
+            do {
+                let summary = try processor.importAndToss(fileURL: url)
+                let msg = String(
+                    format: NSLocalizedString("Processed %d packet(s): %d message(s) tossed, %d duplicate(s), %d bad.", comment: ""),
+                    summary.packetsProcessed,
+                    summary.messagesTossed,
+                    summary.duplicatesSkipped,
+                    summary.badPackets
+                )
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.reloadAreas()
+                    let alert = UIAlertController(title: NSLocalizedString("Import Complete", comment: ""), message: msg, preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                    self.present(alert, animated: true, completion: nil)
+                }
+            } catch {
+                let errMsg = error.localizedDescription
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    let alert = UIAlertController(title: NSLocalizedString("Import Failed", comment: ""), message: errMsg, preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                    self.present(alert, animated: true, completion: nil)
+                }
+            }
         }
     }
 
@@ -297,8 +335,7 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: EchoAreaCell.reuseIdentifier, for: indexPath) as! EchoAreaCell
         let area = echoAreas[indexPath.row]
-        let fontSize = AfterShockTheme.configuredFontSize
-        cell.configure(area: area, baseFontSize: fontSize)
+        cell.configure(area: area, baseFontSize: cachedFontSize)
         return cell
     }
 

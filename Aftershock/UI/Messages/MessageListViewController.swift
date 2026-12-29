@@ -11,23 +11,36 @@ import UIKit
 final class MessageListViewController: UITableViewController {
 
     private let areaTag: String
+    private let isNetmail: Bool
+    private let isSentNetmail: Bool
+    private let isNetmailFolder: Bool
     private var messages: [StoredMessage] = []
+    private var cachedFontSize: CGFloat = AfterShockTheme.configuredFontSize
     private var didInitialScroll = false
+    private var isViewVisible = false
+    private var needsReload = true
+    private var loadGeneration = 0
 
-    private var isNetmail: Bool {
-        return areaTag.uppercased() == MailStorage.netmailTag
-    }
-
-    private var isSentNetmail: Bool {
-        return areaTag.uppercased() == MailStorage.sentNetmailTag
-    }
-
-    private var isNetmailFolder: Bool {
-        return isNetmail || isSentNetmail
-    }
+    private lazy var emptyStateLabel: UILabel = {
+        let label = UILabel()
+        if isSentNetmail {
+            label.text = NSLocalizedString("No sent Netmail messages yet.", comment: "")
+        } else {
+            label.text = NSLocalizedString("No messages in this area yet.\nTap Compose to write a message or poll your boss node.", comment: "")
+        }
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.font = UIFont.systemFont(ofSize: 15)
+        label.textColor = AfterShockTheme.secondaryText
+        return label
+    }()
 
     init(areaTag: String) {
-        self.areaTag = areaTag.uppercased()
+        let normalized = areaTag.uppercased()
+        self.areaTag = normalized
+        self.isNetmail = (normalized == MailStorage.netmailTag)
+        self.isSentNetmail = (normalized == MailStorage.sentNetmailTag)
+        self.isNetmailFolder = self.isNetmail || self.isSentNetmail
         super.init(style: .plain)
     }
 
@@ -89,17 +102,16 @@ final class MessageListViewController: UITableViewController {
 
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(reloadMessages),
+            selector: #selector(handleMailStorageUpdated(_:)),
             name: MailStorage.didUpdateNotification,
             object: nil
         )
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(reloadMessages),
+            selector: #selector(handleSettingsChanged),
             name: GlobalSettings.settingsChangedNotification,
             object: nil
         )
-        reloadMessages()
     }
 
     deinit {
@@ -108,15 +120,58 @@ final class MessageListViewController: UITableViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        reloadMessages()
+        isViewVisible = true
+        if needsReload {
+            reloadMessages()
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        isViewVisible = false
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if !didInitialScroll && !messages.isEmpty {
-            didInitialScroll = true
-            let targetIndex = messages.firstIndex(where: { !$0.isRead }) ?? (messages.count - 1)
-            tableView.scrollToRow(at: IndexPath(row: targetIndex, section: 0), at: .middle, animated: false)
+        performInitialScrollIfNeeded()
+    }
+
+    private func performInitialScrollIfNeeded() {
+        guard !didInitialScroll, !messages.isEmpty, view.window != nil else { return }
+        didInitialScroll = true
+        let targetIndex = messages.firstIndex(where: { !$0.isRead }) ?? (messages.count - 1)
+        tableView.scrollToRow(at: IndexPath(row: targetIndex, section: 0), at: .middle, animated: false)
+    }
+
+    @objc private func handleMailStorageUpdated(_ notification: Notification) {
+        if let updatedTag = notification.userInfo?[MailStorage.updatedAreaTagUserInfoKey] as? String,
+           updatedTag.uppercased() != areaTag {
+            return
+        }
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { [weak self] in
+                self?.markDirtyOrReload()
+            }
+            return
+        }
+        markDirtyOrReload()
+    }
+
+    @objc private func handleSettingsChanged() {
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { [weak self] in
+                self?.markDirtyOrReload()
+            }
+            return
+        }
+        markDirtyOrReload()
+    }
+
+    private func markDirtyOrReload() {
+        if isViewVisible {
+            reloadMessages()
+        } else {
+            needsReload = true
         }
     }
 
@@ -127,23 +182,24 @@ final class MessageListViewController: UITableViewController {
             }
             return
         }
-        messages = MailStorage.shared.getMessages(inArea: areaTag)
-        tableView.reloadData()
+        needsReload = false
+        let newFontSize = AfterShockTheme.configuredFontSize
+        let fontChanged = newFontSize != cachedFontSize
+        cachedFontSize = newFontSize
 
-        if messages.isEmpty {
-            let label = UILabel()
-            if isSentNetmail {
-                label.text = NSLocalizedString("No sent Netmail messages yet.", comment: "")
-            } else {
-                label.text = NSLocalizedString("No messages in this area yet.\nTap Compose to write a message or poll your boss node.", comment: "")
+        loadGeneration += 1
+        let expectedGeneration = loadGeneration
+
+        MailStorage.shared.getMessagesAsync(inArea: areaTag) { [weak self] loaded in
+            guard let self = self, self.loadGeneration == expectedGeneration else { return }
+            if !fontChanged && loaded == self.messages && (self.tableView.backgroundView != nil) == loaded.isEmpty {
+                self.performInitialScrollIfNeeded()
+                return
             }
-            label.numberOfLines = 0
-            label.textAlignment = .center
-            label.font = UIFont.systemFont(ofSize: 15)
-            label.textColor = AfterShockTheme.secondaryText
-            tableView.backgroundView = label
-        } else {
-            tableView.backgroundView = nil
+            self.messages = loaded
+            self.tableView.reloadData()
+            self.tableView.backgroundView = loaded.isEmpty ? self.emptyStateLabel : nil
+            self.performInitialScrollIfNeeded()
         }
     }
 
@@ -203,8 +259,7 @@ final class MessageListViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: MessageListCell.reuseIdentifier, for: indexPath) as! MessageListCell
         let msg = messages[indexPath.row]
-        let fontSize = AfterShockTheme.configuredFontSize
-        cell.configure(message: msg, number: indexPath.row + 1, baseFontSize: fontSize)
+        cell.configure(message: msg, number: indexPath.row + 1, isNetmailFolder: isNetmailFolder, baseFontSize: cachedFontSize)
         return cell
     }
 
@@ -228,6 +283,8 @@ final class MessageListViewController: UITableViewController {
 private final class MessageListCell: UITableViewCell {
 
     static let reuseIdentifier = "MessageListCell"
+    private static let sentPrefix = NSLocalizedString("[Sent] ", comment: "")
+    private static let outboxPrefix = NSLocalizedString("[Outbox] ", comment: "")
 
     private let unreadDot = UIView()
     private let senderLabel = UILabel()
@@ -311,7 +368,7 @@ private final class MessageListCell: UITableViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(message: StoredMessage, number: Int, baseFontSize: CGFloat) {
+    func configure(message: StoredMessage, number: Int, isNetmailFolder: Bool, baseFontSize: CGFloat) {
         let subjSize = max(13.0, min(20.0, baseFontSize + 1.0))
         let metaSize = max(11.5, min(16.0, baseFontSize - 1.0))
 
@@ -319,15 +376,11 @@ private final class MessageListCell: UITableViewCell {
 
         let prefix: String
         if message.isOutbound {
-            prefix = message.isSent
-                ? NSLocalizedString("[Sent] ", comment: "")
-                : NSLocalizedString("[Outbox] ", comment: "")
+            prefix = message.isSent ? MessageListCell.sentPrefix : MessageListCell.outboxPrefix
         } else {
             prefix = ""
         }
 
-        let upperArea = message.areaTag.uppercased()
-        let isNetmailFolder = upperArea == MailStorage.netmailTag || upperArea == MailStorage.sentNetmailTag
         let cleanFrom = isNetmailFolder ? PacketProcessor.stripParenthesizedNumbers(from: message.fromName) : message.fromName
         let cleanTo = isNetmailFolder ? PacketProcessor.stripParenthesizedNumbers(from: message.toName) : message.toName
         let cleanSubject = isNetmailFolder ? PacketProcessor.stripParenthesizedNumbers(from: message.subject) : message.subject

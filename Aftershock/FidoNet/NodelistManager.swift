@@ -139,54 +139,46 @@ public enum NodelistParser {
 
     public static func parse(text: String) -> (entries: [NodelistEntry], headerSummary: String) {
         var entries: [NodelistEntry] = []
+        entries.reserveCapacity(max(64, text.utf8.count / 80))
         var headerSummary = ""
 
         var currentZone = 0
         var currentNet = 0
         var currentNode = 0
 
-        let cleaned = text.replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
-
-        for rawLineSub in cleaned.split(separator: "\n", omittingEmptySubsequences: false) {
-            var line = String(rawLineSub)
+        for rawLineSub in text.split(whereSeparator: { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }) {
+            var lineSub = rawLineSub
             // Stop or strip DOS EOF marker (0x1A / Ctrl-Z)
-            if let eofIdx = line.firstIndex(of: "\u{1A}") {
-                line = String(line[..<eofIdx])
+            if let eofIdx = lineSub.firstIndex(of: "\u{1A}") {
+                lineSub = lineSub[..<eofIdx]
             }
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let trimmed = trimSpaces(lineSub)
             if trimmed.isEmpty { continue }
 
-            if trimmed.hasPrefix(";") {
+            if trimmed.first == ";" {
                 if headerSummary.isEmpty {
-                    var comment = String(trimmed.dropFirst())
+                    var comment = trimmed.dropFirst()
                     if comment.hasPrefix("A ") || comment.hasPrefix("S ") || comment.hasPrefix("U ") || comment.hasPrefix("F ") {
-                        comment = String(comment.dropFirst(2))
+                        comment = comment.dropFirst(2)
                     }
-                    let cleanComment = comment.trimmingCharacters(in: .whitespaces)
+                    let cleanComment = trimSpaces(comment)
                     if !cleanComment.isEmpty {
-                        headerSummary = cleanComment
+                        headerSummary = String(cleanComment)
                     }
                 }
                 continue
             }
 
             let fields = trimmed.split(separator: ",", maxSplits: 7, omittingEmptySubsequences: false)
-                .map { String($0) }
             guard fields.count >= 6 else { continue }
 
-            let rawKeyword = fields[0].trimmingCharacters(in: .whitespaces)
-            let keywordLower = rawKeyword.lowercased()
-            guard let number = Int(fields[1].trimmingCharacters(in: .whitespaces)), number >= 0 else {
+            let rawKeywordSub = trimSpaces(fields[0])
+            guard let number = Int(trimSpaces(fields[1])), number >= 0 else {
                 continue
             }
 
-            let systemName = decodeNodelistField(fields[2])
-            let location = decodeNodelistField(fields[3])
-            let sysopName = decodeNodelistField(fields[4])
-            let phone = fields[5].trimmingCharacters(in: .whitespaces)
-            let baudRate = fields.count > 6 ? fields[6].trimmingCharacters(in: .whitespaces) : ""
-            let flags = fields.count > 7 ? fields[7].trimmingCharacters(in: .whitespaces) : ""
+            let rawKeyword = String(rawKeywordSub)
+            let keywordLower = rawKeyword.lowercased()
 
             let entryZone: Int
             let entryNet: Int
@@ -234,6 +226,13 @@ public enum NodelistParser {
                 entryPoint = 0
             }
 
+            let systemName = decodeNodelistField(fields[2])
+            let location = decodeNodelistField(fields[3])
+            let sysopName = decodeNodelistField(fields[4])
+            let phone = String(trimSpaces(fields[5]))
+            let baudRate = fields.count > 6 ? String(trimSpaces(fields[6])) : ""
+            let flags = fields.count > 7 ? String(trimSpaces(fields[7])) : ""
+
             entries.append(NodelistEntry(
                 zone: entryZone,
                 net: entryNet,
@@ -252,9 +251,30 @@ public enum NodelistParser {
         return (entries, headerSummary)
     }
 
-    private static func decodeNodelistField(_ raw: String) -> String {
-        return raw.replacingOccurrences(of: "_", with: " ")
-            .trimmingCharacters(in: .whitespaces)
+    private static func trimSpaces(_ sub: Substring) -> Substring {
+        var start = sub.startIndex
+        var end = sub.endIndex
+        while start < end && (sub[start] == " " || sub[start] == "\t") {
+            start = sub.index(after: start)
+        }
+        while end > start {
+            let prev = sub.index(before: end)
+            if sub[prev] == " " || sub[prev] == "\t" {
+                end = prev
+            } else {
+                break
+            }
+        }
+        return sub[start..<end]
+    }
+
+    private static func decodeNodelistField(_ raw: Substring) -> String {
+        let trimmed = trimSpaces(raw)
+        if trimmed.contains("_") {
+            return String(trimmed).replacingOccurrences(of: "_", with: " ")
+                .trimmingCharacters(in: .whitespaces)
+        }
+        return String(trimmed)
     }
 }
 
@@ -264,15 +284,105 @@ public final class NodelistManager {
     public static let didUpdateNotification = Notification.Name("AftershockNodelistDidUpdate")
     public static let stateChangedNotification = Notification.Name("AftershockNodelistStateDidChange")
 
+    private struct AddressKey: Hashable {
+        let zone: Int
+        let net: Int
+        let node: Int
+        let point: Int
+    }
+
+    private struct IndexedEntry {
+        let entry: NodelistEntry
+        let addressLower: String
+        let sysopLower: String
+        let systemLower: String
+        let searchBlob: String
+    }
+
+    private struct NodelistIndex {
+        let entries: [NodelistEntry]
+        let indexedEntries: [IndexedEntry]
+        let entriesByZone: [Int: [IndexedEntry]]
+        let rawEntriesByZone: [Int: [NodelistEntry]]
+        let zones: [Int]
+        let byAddress: [AddressKey: NodelistEntry]
+
+        static let empty = NodelistIndex(
+            entries: [],
+            indexedEntries: [],
+            entriesByZone: [:],
+            rawEntriesByZone: [:],
+            zones: [],
+            byAddress: [:]
+        )
+
+        static func build(from entries: [NodelistEntry]) -> NodelistIndex {
+            guard !entries.isEmpty else { return .empty }
+            var indexed: [IndexedEntry] = []
+            indexed.reserveCapacity(entries.count)
+            var byZone: [Int: [IndexedEntry]] = [:]
+            var rawByZone: [Int: [NodelistEntry]] = [:]
+            var byAddress: [AddressKey: NodelistEntry] = [:]
+            byAddress.reserveCapacity(entries.count)
+
+            for entry in entries {
+                let addrLower = entry.address.lowercased()
+                let sysopLower = entry.sysopName.lowercased()
+                let systemLower = entry.systemName.lowercased()
+                let locLower = entry.location.lowercased()
+                let flagsLower = entry.flags.lowercased()
+                let searchBlob = "\(addrLower)\n\(sysopLower)\n\(systemLower)\n\(locLower)\n\(flagsLower)"
+
+                let item = IndexedEntry(
+                    entry: entry,
+                    addressLower: addrLower,
+                    sysopLower: sysopLower,
+                    systemLower: systemLower,
+                    searchBlob: searchBlob
+                )
+                indexed.append(item)
+                byZone[entry.zone, default: []].append(item)
+                rawByZone[entry.zone, default: []].append(entry)
+
+                let key = AddressKey(zone: entry.zone, net: entry.net, node: entry.node, point: entry.point)
+                if byAddress[key] == nil {
+                    byAddress[key] = entry
+                }
+            }
+
+            let sortedZones = byZone.keys.sorted()
+            return NodelistIndex(
+                entries: entries,
+                indexedEntries: indexed,
+                entriesByZone: byZone,
+                rawEntriesByZone: rawByZone,
+                zones: sortedZones,
+                byAddress: byAddress
+            )
+        }
+    }
+
+    private static let htmlLinkRegexes: [NSRegularExpression] = {
+        let patterns = [
+            "href=[\"']([^\"']*/download/latest[^\"']*)[\"']",
+            "href=[\"']([^\"']*/download/nodelist/[^\"']+)[\"']",
+            "href=[\"']([^\"']*nodelist\\.[0-9zZ][0-9]{2}(?:\\.zip|\\.gz)?)[\"']",
+            "href=[\"']([^\"']*NODELIST\\.[0-9zZ][0-9]{2}(?:\\.zip|\\.gz)?)[\"']"
+        ]
+        return patterns.compactMap { try? NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
+    }()
+
     private let directoryURL: URL
     private let rawFileURL: URL
     private let metadataFileURL: URL
     private let accessQueue = DispatchQueue(label: "com.asvcorp.Aftershock.NodelistManager")
+    private let searchQueue = DispatchQueue(label: "com.asvcorp.Aftershock.NodelistManager.Search", qos: .userInitiated)
     private let session: URLSession
     private let logger: (String) -> Void
 
-    private var cachedEntries: [NodelistEntry]?
+    private var cachedIndex: NodelistIndex?
     private var cachedMetadata: NodelistMetadata?
+    private var hasLoadedMetadata: Bool = false
     private var _isUpdating: Bool = false
     private var lastAutoAttemptDate: Date?
 
@@ -280,34 +390,30 @@ public final class NodelistManager {
         return accessQueue.sync { _isUpdating }
     }
 
+    public var isLoadedInMemory: Bool {
+        return accessQueue.sync { cachedIndex != nil }
+    }
+
     public var isEnabled: Bool {
-        if let settings = GlobalSettings.instance.settings {
-            return settings.nodelistEnabled
-        }
-        return SettingsHelper.loadRawSettings().nodelistEnabled
+        return GlobalSettings.instance.currentNodelistEnabled
     }
 
     public var configuredFrequency: String {
-        if let settings = GlobalSettings.instance.settings {
-            return settings.nodelistUpdateFrequency
-        }
-        return SettingsHelper.loadRawSettings().nodelistUpdateFrequency
+        return GlobalSettings.instance.currentNodelistUpdateFrequency
     }
 
     public var configuredURL: String {
-        if let settings = GlobalSettings.instance.settings {
-            return settings.nodelistURL
-        }
-        return SettingsHelper.loadRawSettings().nodelistURL
+        return GlobalSettings.instance.currentNodelistURL
     }
 
     public var metadata: NodelistMetadata? {
         return accessQueue.sync {
-            if let cached = cachedMetadata {
-                return cached
+            if hasLoadedMetadata {
+                return cachedMetadata
             }
             let loaded = loadMetadataLocked()
             cachedMetadata = loaded
+            hasLoadedMetadata = true
             return loaded
         }
     }
@@ -407,18 +513,9 @@ public final class NodelistManager {
 
     /// Extracts a nodelist download link from an HTML archive page if the configured URL points to an HTML index.
     public static func extractNodelistLink(fromHTML html: String, baseURL: URL) -> URL? {
-        let patterns = [
-            "href=[\"']([^\"']*/download/latest[^\"']*)[\"']",
-            "href=[\"']([^\"']*/download/nodelist/[^\"']+)[\"']",
-            "href=[\"']([^\"']*nodelist\\.[0-9zZ][0-9]{2}(?:\\.zip|\\.gz)?)[\"']",
-            "href=[\"']([^\"']*NODELIST\\.[0-9zZ][0-9]{2}(?:\\.zip|\\.gz)?)[\"']"
-        ]
-        for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-                continue
-            }
-            let nsHTML = html as NSString
-            let range = NSRange(location: 0, length: nsHTML.length)
+        let nsHTML = html as NSString
+        let range = NSRange(location: 0, length: nsHTML.length)
+        for regex in htmlLinkRegexes {
             if let match = regex.firstMatch(in: html, options: [], range: range), match.numberOfRanges >= 2 {
                 let rawHref = nsHTML.substring(with: match.range(at: 1))
                     .replacingOccurrences(of: "&amp;", with: "&")
@@ -470,49 +567,75 @@ public final class NodelistManager {
     // MARK: - Querying & Lookup
 
     public func getEntries() -> [NodelistEntry] {
-        return accessQueue.sync {
-            return loadEntriesLocked()
-        }
+        return getOrLoadIndex().entries
     }
 
     public func availableZones() -> [Int] {
-        let entries = getEntries()
-        return Array(Set(entries.map { $0.zone })).sorted()
+        return getOrLoadIndex().zones
     }
 
     public func find(byAddress address: String) -> NodelistEntry? {
         guard let target = try? FTNAddress(address: address) else { return nil }
-        let entries = getEntries()
-        // First try exact 4D match (including point if specified)
-        if let exact = entries.first(where: {
-            $0.zone == target.zone && $0.net == target.net && $0.node == target.node && $0.point == target.point
-        }) {
+        let index = getOrLoadIndex()
+        // First try exact 4D match (including point if specified) in O(1)
+        let exactKey = AddressKey(zone: target.zone, net: target.net, node: target.node, point: target.point)
+        if let exact = index.byAddress[exactKey] {
             return exact
         }
         // Fallback: if searching for a point address (e.g. 2:292/140.1), match its boss node (2:292/140)
         if target.point > 0 {
-            return entries.first(where: {
-                $0.zone == target.zone && $0.net == target.net && $0.node == target.node && $0.point == 0
-            })
+            let bossKey = AddressKey(zone: target.zone, net: target.net, node: target.node, point: 0)
+            return index.byAddress[bossKey]
         }
         return nil
     }
 
     public func search(query: String, zone: Int? = nil, limit: Int? = nil) -> [NodelistEntry] {
+        let index = getOrLoadIndex()
+        return performSearch(in: index, query: query, zone: zone, limit: limit)
+    }
+
+    /// Loads (if needed) and searches the nodelist on a background queue, delivering zones and matches on the main queue.
+    public func searchAsync(
+        query: String,
+        zone: Int? = nil,
+        limit: Int? = nil,
+        completion: @escaping (_ zones: [Int], _ results: [NodelistEntry]) -> Void
+    ) {
+        searchQueue.async { [weak self] in
+            guard let self = self else { return }
+            let index = self.getOrLoadIndex()
+            let results = self.performSearch(in: index, query: query, zone: zone, limit: limit)
+            let zones = index.zones
+            DispatchQueue.main.async {
+                completion(zones, results)
+            }
+        }
+    }
+
+    private func performSearch(in index: NodelistIndex, query: String, zone: Int?, limit: Int?) -> [NodelistEntry] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseEntries: [NodelistEntry]
-        if let zone = zone {
-            baseEntries = getEntries().filter { $0.zone == zone }
-        } else {
-            baseEntries = getEntries()
+
+        if trimmed.isEmpty {
+            let baseRaw: [NodelistEntry]
+            if let zone = zone {
+                baseRaw = index.rawEntriesByZone[zone] ?? []
+            } else {
+                baseRaw = index.entries
+            }
+            if let limit = limit, baseRaw.count > limit {
+                return Array(baseRaw.prefix(limit))
+            }
+            return baseRaw
         }
 
-        guard !trimmed.isEmpty else {
-            if let limit = limit, baseEntries.count > limit {
-                return Array(baseEntries.prefix(limit))
-            }
-            return baseEntries
+        let baseIndexed: [IndexedEntry]
+        if let zone = zone {
+            baseIndexed = index.entriesByZone[zone] ?? []
+        } else {
+            baseIndexed = index.indexedEntries
         }
+        guard !baseIndexed.isEmpty else { return [] }
 
         let lowered = trimmed.lowercased()
         let tokens = lowered.split(whereSeparator: { $0.isWhitespace }).map(String.init)
@@ -521,35 +644,62 @@ public final class NodelistManager {
         var prefixMatches: [NodelistEntry] = []
         var otherMatches: [NodelistEntry] = []
 
-        for entry in baseEntries {
-            let addrLower = entry.address.lowercased()
-            let sysopLower = entry.sysopName.lowercased()
-            let systemLower = entry.systemName.lowercased()
-            let locLower = entry.location.lowercased()
-            let flagsLower = entry.flags.lowercased()
-
-            let matchesAllTokens = tokens.allSatisfy { token in
-                addrLower.contains(token)
-                    || sysopLower.contains(token)
-                    || systemLower.contains(token)
-                    || locLower.contains(token)
-                    || flagsLower.contains(token)
+        if tokens.count == 1 {
+            let token = tokens[0]
+            for item in baseIndexed {
+                guard item.searchBlob.contains(token) else { continue }
+                if item.addressLower == lowered || (item.entry.point == 0 && lowered == "\(item.addressLower).0") {
+                    exactMatches.append(item.entry)
+                } else if item.addressLower.hasPrefix(lowered)
+                            || item.sysopLower.hasPrefix(lowered)
+                            || item.systemLower.hasPrefix(lowered) {
+                    prefixMatches.append(item.entry)
+                } else {
+                    otherMatches.append(item.entry)
+                }
             }
-            guard matchesAllTokens else { continue }
+        } else {
+            for item in baseIndexed {
+                var matchedAll = true
+                for token in tokens {
+                    if !item.searchBlob.contains(token) {
+                        matchedAll = false
+                        break
+                    }
+                }
+                guard matchedAll else { continue }
 
-            if addrLower == lowered || "\(addrLower).0" == lowered {
-                exactMatches.append(entry)
-            } else if addrLower.hasPrefix(lowered) || sysopLower.hasPrefix(lowered) || systemLower.hasPrefix(lowered) {
-                prefixMatches.append(entry)
-            } else {
-                otherMatches.append(entry)
+                if item.addressLower == lowered || (item.entry.point == 0 && lowered == "\(item.addressLower).0") {
+                    exactMatches.append(item.entry)
+                } else if item.addressLower.hasPrefix(lowered)
+                            || item.sysopLower.hasPrefix(lowered)
+                            || item.systemLower.hasPrefix(lowered) {
+                    prefixMatches.append(item.entry)
+                } else {
+                    otherMatches.append(item.entry)
+                }
             }
         }
 
-        let combined = exactMatches + prefixMatches + otherMatches
-        if let limit = limit, combined.count > limit {
-            return Array(combined.prefix(limit))
+        let combinedCount = exactMatches.count + prefixMatches.count + otherMatches.count
+        var combined: [NodelistEntry] = []
+        if let limit = limit, combinedCount > limit {
+            combined.reserveCapacity(limit)
+            for list in [exactMatches, prefixMatches, otherMatches] {
+                for entry in list {
+                    combined.append(entry)
+                    if combined.count >= limit {
+                        return combined
+                    }
+                }
+            }
+            return combined
         }
+
+        combined.reserveCapacity(combinedCount)
+        combined.append(contentsOf: exactMatches)
+        combined.append(contentsOf: prefixMatches)
+        combined.append(contentsOf: otherMatches)
         return combined
     }
 
@@ -565,6 +715,7 @@ public final class NodelistManager {
             throw NodelistError.parseFailed
         }
 
+        let builtIndex = NodelistIndex.build(from: parsed.entries)
         let meta = NodelistMetadata(
             lastUpdated: Date(),
             sourceURL: sourceURL,
@@ -581,8 +732,9 @@ public final class NodelistManager {
             if let metaData = try? JSONEncoder().encode(meta) {
                 try? metaData.write(to: metadataFileURL, options: .atomic)
             }
-            cachedEntries = parsed.entries
+            cachedIndex = builtIndex
             cachedMetadata = meta
+            hasLoadedMetadata = true
         }
 
         postDidUpdateNotification()
@@ -593,8 +745,9 @@ public final class NodelistManager {
         accessQueue.sync {
             try? FileManager.default.removeItem(at: rawFileURL)
             try? FileManager.default.removeItem(at: metadataFileURL)
-            cachedEntries = []
+            cachedIndex = .empty
             cachedMetadata = nil
+            hasLoadedMetadata = true
         }
         postDidUpdateNotification()
     }
@@ -611,30 +764,39 @@ public final class NodelistManager {
             return
         }
         let freq = configuredFrequency
-        let currentMeta = metadata
-        let now = Date()
+        let targetURL = configuredURL
 
-        if !force {
-            guard NodelistManager.isUpdateDue(frequency: freq, lastUpdated: currentMeta?.lastUpdated, now: now) else {
-                completion?(nil)
-                return
-            }
-            // Avoid hammering the server on rapid app foreground transitions if an attempt just failed.
-            let shouldSkipForCooldown: Bool = accessQueue.sync {
-                if let lastAttempt = lastAutoAttemptDate, now.timeIntervalSince(lastAttempt) < 15 * 60 {
-                    return true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self = self else { return }
+            let currentMeta = self.metadata
+            let now = Date()
+
+            if !force {
+                guard NodelistManager.isUpdateDue(frequency: freq, lastUpdated: currentMeta?.lastUpdated, now: now) else {
+                    if let completion = completion {
+                        DispatchQueue.main.async { completion(nil) }
+                    }
+                    return
                 }
-                lastAutoAttemptDate = now
-                return false
+                // Avoid hammering the server on rapid app foreground transitions if an attempt just failed.
+                let shouldSkipForCooldown: Bool = self.accessQueue.sync {
+                    if let lastAttempt = self.lastAutoAttemptDate, now.timeIntervalSince(lastAttempt) < 15 * 60 {
+                        return true
+                    }
+                    self.lastAutoAttemptDate = now
+                    return false
+                }
+                if shouldSkipForCooldown {
+                    if let completion = completion {
+                        DispatchQueue.main.async { completion(nil) }
+                    }
+                    return
+                }
             }
-            if shouldSkipForCooldown {
-                completion?(nil)
-                return
-            }
-        }
 
-        updateNow(from: configuredURL) { result in
-            completion?(result)
+            self.updateNow(from: targetURL) { result in
+                completion?(result)
+            }
         }
     }
 
@@ -694,7 +856,7 @@ public final class NodelistManager {
         completion: @escaping (Result<NodelistMetadata, Error>) -> Void
     ) {
         var request = URLRequest(url: url)
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.4"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5"
         request.setValue("AfterShock-iOS/\(version)", forHTTPHeaderField: "User-Agent")
 
         let task = session.dataTask(with: request) { [weak self] data, response, error in
@@ -768,18 +930,26 @@ public final class NodelistManager {
 
     // MARK: - Disk Loading Helpers
 
-    private func loadEntriesLocked() -> [NodelistEntry] {
-        if let cached = cachedEntries {
+    private func getOrLoadIndex() -> NodelistIndex {
+        if let cached: NodelistIndex = accessQueue.sync(execute: { cachedIndex }) {
             return cached
         }
-        guard let data = try? Data(contentsOf: rawFileURL),
-              let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
-            cachedEntries = []
-            return []
+        // Parse and index outside accessQueue so status checks (isUpdating, metadata) never stall.
+        let built: NodelistIndex
+        if let data = try? Data(contentsOf: rawFileURL),
+           let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
+            let parsed = NodelistParser.parse(text: text)
+            built = NodelistIndex.build(from: parsed.entries)
+        } else {
+            built = .empty
         }
-        let parsed = NodelistParser.parse(text: text)
-        cachedEntries = parsed.entries
-        return parsed.entries
+        return accessQueue.sync {
+            if let existing = cachedIndex {
+                return existing
+            }
+            cachedIndex = built
+            return built
+        }
     }
 
     private func loadMetadataLocked() -> NodelistMetadata? {

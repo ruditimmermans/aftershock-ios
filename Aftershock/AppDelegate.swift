@@ -13,12 +13,13 @@ import CoreData
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
     var window: UIWindow?
+    private var lastLoadedRawSettings: SettingsHelper.RawSettings?
 
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Override point for customization after application launch.
         let dictionary = Bundle.main.infoDictionary
-        let version = (dictionary?["CFBundleShortVersionString"] as? String) ?? "1.4"
+        let version = (dictionary?["CFBundleShortVersionString"] as? String) ?? "1.5"
         Logger.instance.log(message: "AfterShock/iOS \(version)")
 
         PollScheduler.shared.registerBackgroundTask()
@@ -44,6 +45,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {
+        // Persist any queued read/metadata updates before suspension.
+        MailStorage.shared.flushPendingWrites()
         // Schedule iOS Background App Refresh for the next configured FidoNet poll time.
         PollScheduler.shared.scheduleBackgroundRefreshIfNeeded()
     }
@@ -55,7 +58,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationDidBecomeActive(_ application: UIApplication) {
         // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
 
-        // Reload application settings //
+        // Reload application settings only if they changed or have not been loaded yet //
         retrieveSettings()
         AfterShockTheme.applyAppearance(to: window)
         NodelistManager.shared.updateIfDue()
@@ -63,6 +66,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func applicationWillTerminate(_ application: UIApplication) {
         // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
+        MailStorage.shared.flushPendingWrites()
         // Saves changes in the application's managed object context before the application terminates.
         self.saveContext()
     }
@@ -113,10 +117,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     private func retrieveSettings() {
+        let currentRaw = SettingsHelper.loadRawSettings()
+        if let previous = lastLoadedRawSettings, previous == currentRaw, GlobalSettings.instance.settings != nil {
+            return
+        }
+        lastLoadedRawSettings = currentRaw
+
         do {
-            try SettingsHelper.retrieveSettings()
-            if let s = GlobalSettings.instance.settings, let primary = s.primaryAddress {
-                Logger.instance.log(message: "Ready: Node \(primary.string4D) -> Boss \(s.uplinkFtnAddress.string4D) (\(s.uplinkInetAddress):\(s.uplinkInetPort))")
+            let validated = try SettingsHelper.validate(currentRaw)
+            GlobalSettings.instance.settings = validated
+            if let primary = validated.primaryAddress {
+                Logger.instance.log(message: "Ready: Node \(primary.string4D) -> Boss \(validated.uplinkFtnAddress.string4D) (\(validated.uplinkInetAddress):\(validated.uplinkInetPort))")
             }
             PollScheduler.shared.refreshSchedule()
         } catch let settingsError as SettingsHelper.SettingsError {

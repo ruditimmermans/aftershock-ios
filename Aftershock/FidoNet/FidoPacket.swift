@@ -698,11 +698,31 @@ public struct FidoPacket {
         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
     ]
 
+    private static let dateFormatterLock = NSLock()
+    private static let gregorianCalendar = Calendar(identifier: .gregorian)
+    private static let fts1DateFormatters: [DateFormatter] = {
+        let formats = [
+            "dd MMM yy  HH:mm:ss",
+            "dd MMM yy HH:mm:ss",
+            "dd MMM yyyy  HH:mm:ss",
+            "dd MMM yyyy HH:mm:ss",
+            "EEE dd MMM yy HH:mm",
+            "dd MMM yy  HH:mm"
+        ]
+        let posixLocale = Locale(identifier: "en_US_POSIX")
+        let cal = Calendar(identifier: .gregorian)
+        return formats.map { format in
+            let formatter = DateFormatter()
+            formatter.locale = posixLocale
+            formatter.calendar = cal
+            formatter.dateFormat = format
+            return formatter
+        }
+    }()
+
     /// Formats a Date into FTS-0001 `"DD Mon YY  HH:MM:SS"` (19 ASCII characters).
     public static func formatFTS1Date(_ date: Date) -> String {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone.current
-        let comps = cal.dateComponents([.day, .month, .year, .hour, .minute, .second], from: date)
+        let comps = gregorianCalendar.dateComponents(in: TimeZone.current, from: date)
         let day = comps.day ?? 1
         let monthIdx = max(0, min(11, (comps.month ?? 1) - 1))
         let year2 = (comps.year ?? 2026) % 100
@@ -714,20 +734,9 @@ public struct FidoPacket {
 
     /// Parses FTS-0001 date strings (e.g. `"29 Dec 26  09:46:00"` or `"Tue 29 Dec 26 09:46"`).
     public static func parseFTS1Date(_ string: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-
-        let formats = [
-            "dd MMM yy  HH:mm:ss",
-            "dd MMM yy HH:mm:ss",
-            "dd MMM yyyy  HH:mm:ss",
-            "dd MMM yyyy HH:mm:ss",
-            "EEE dd MMM yy HH:mm",
-            "dd MMM yy  HH:mm"
-        ]
-        for format in formats {
-            formatter.dateFormat = format
+        dateFormatterLock.lock()
+        defer { dateFormatterLock.unlock() }
+        for formatter in fts1DateFormatters {
             if let date = formatter.date(from: string) {
                 return date
             }
@@ -758,7 +767,7 @@ public struct FidoPacket {
         comps.hour = hour
         comps.minute = minute
         comps.second = second
-        return Calendar(identifier: .gregorian).date(from: comps)
+        return gregorianCalendar.date(from: comps)
     }
 
     private static func readNullTerminated(_ data: Data, from cursor: inout Int) -> Data? {

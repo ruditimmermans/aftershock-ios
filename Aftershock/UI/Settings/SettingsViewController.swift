@@ -102,6 +102,7 @@ final class SettingsViewController: UITableViewController {
 
     private var draft: SettingsHelper.RawSettings = SettingsHelper.loadRawSettings()
     private var showPasswords = false
+    private var hasAppearedOnce = false
 
     init() {
         super.init(style: .grouped)
@@ -157,7 +158,11 @@ final class SettingsViewController: UITableViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        tableView.reloadData()
+        if hasAppearedOnce {
+            tableView.reloadData()
+        } else {
+            hasAppearedOnce = true
+        }
     }
 
     // MARK: - Actions
@@ -630,26 +635,29 @@ final class SettingsViewController: UITableViewController {
             return cell
 
         case .nodelistUpdateNow:
-            let cell = UITableViewCell(style: .value1, reuseIdentifier: "NodelistUpdateCell")
-            cell.backgroundColor = AfterShockTheme.groupedCellBackground
-            let selectedBg = UIView()
-            selectedBg.backgroundColor = AfterShockTheme.cellSelected
-            cell.selectedBackgroundView = selectedBg
+            let cell: UITableViewCell
+            if let dequeued = tableView.dequeueReusableCell(withIdentifier: "NodelistUpdateCell") {
+                cell = dequeued
+            } else {
+                cell = UITableViewCell(style: .value1, reuseIdentifier: "NodelistUpdateCell")
+                cell.backgroundColor = AfterShockTheme.groupedCellBackground
+                let selectedBg = UIView()
+                selectedBg.backgroundColor = AfterShockTheme.cellSelected
+                cell.selectedBackgroundView = selectedBg
+                cell.textLabel?.textColor = AfterShockTheme.accentBlue
+                cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
+                cell.accessoryType = .none
+            }
             cell.textLabel?.text = NSLocalizedString("Update Nodelist Now", comment: "")
-            cell.textLabel?.textColor = AfterShockTheme.accentBlue
-            cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
             if NodelistManager.shared.isUpdating {
                 cell.detailTextLabel?.text = NSLocalizedString("Updating…", comment: "")
-                cell.accessoryType = .none
             } else if let meta = NodelistManager.shared.metadata {
                 cell.detailTextLabel?.text = String(
                     format: NSLocalizedString("%d nodes", comment: ""),
                     meta.nodeCount
                 )
-                cell.accessoryType = .none
             } else {
                 cell.detailTextLabel?.text = NSLocalizedString("Not downloaded", comment: "")
-                cell.accessoryType = .none
             }
             return cell
 
@@ -706,14 +714,19 @@ final class SettingsViewController: UITableViewController {
             return cell
 
         case .resetDefaults:
-            let cell = UITableViewCell(style: .default, reuseIdentifier: "ActionCell")
-            cell.backgroundColor = AfterShockTheme.groupedCellBackground
-            let selectedBg = UIView()
-            selectedBg.backgroundColor = AfterShockTheme.cellSelected
-            cell.selectedBackgroundView = selectedBg
+            let cell: UITableViewCell
+            if let dequeued = tableView.dequeueReusableCell(withIdentifier: "ActionCell") {
+                cell = dequeued
+            } else {
+                cell = UITableViewCell(style: .default, reuseIdentifier: "ActionCell")
+                cell.backgroundColor = AfterShockTheme.groupedCellBackground
+                let selectedBg = UIView()
+                selectedBg.backgroundColor = AfterShockTheme.cellSelected
+                cell.selectedBackgroundView = selectedBg
+                cell.textLabel?.textColor = AfterShockTheme.destructiveRed
+                cell.textLabel?.textAlignment = .center
+            }
             cell.textLabel?.text = NSLocalizedString("Reset to Default Values", comment: "")
-            cell.textLabel?.textColor = AfterShockTheme.destructiveRed
-            cell.textLabel?.textAlignment = .center
             return cell
 
         default:
@@ -722,6 +735,9 @@ final class SettingsViewController: UITableViewController {
     }
 
     private func makeValueCell() -> UITableViewCell {
+        if let dequeued = tableView.dequeueReusableCell(withIdentifier: "ValueCell") {
+            return dequeued
+        }
         let cell = UITableViewCell(style: .value1, reuseIdentifier: "ValueCell")
         cell.backgroundColor = AfterShockTheme.groupedCellBackground
         let selectedBg = UIView()
@@ -1169,15 +1185,20 @@ private final class OptionSelectionViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = UITableViewCell(style: .default, reuseIdentifier: "OptionCell")
-        cell.backgroundColor = AfterShockTheme.groupedCellBackground
-        let selectedBg = UIView()
-        selectedBg.backgroundColor = AfterShockTheme.cellSelected
-        cell.selectedBackgroundView = selectedBg
+        let cell: UITableViewCell
+        if let dequeued = tableView.dequeueReusableCell(withIdentifier: "OptionCell") {
+            cell = dequeued
+        } else {
+            cell = UITableViewCell(style: .default, reuseIdentifier: "OptionCell")
+            cell.backgroundColor = AfterShockTheme.groupedCellBackground
+            let selectedBg = UIView()
+            selectedBg.backgroundColor = AfterShockTheme.cellSelected
+            cell.selectedBackgroundView = selectedBg
+            cell.textLabel?.textColor = AfterShockTheme.primaryText
+            cell.tintColor = AfterShockTheme.accentBlue
+        }
         let option = options[indexPath.row]
         cell.textLabel?.text = option.title
-        cell.textLabel?.textColor = AfterShockTheme.primaryText
-        cell.tintColor = AfterShockTheme.accentBlue
         cell.accessoryType = (option.value == selectedValue) ? .checkmark : .none
         return cell
     }

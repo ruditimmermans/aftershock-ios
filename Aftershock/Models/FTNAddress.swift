@@ -70,7 +70,7 @@ public class FTNAddress: Equatable, Hashable, CustomStringConvertible {
 
         // FTN address has two required fields: network //
         // and node. They are separated by slash symbol //
-        let parts = trimmedAddress.components(separatedBy: "/")
+        let parts = trimmedAddress.split(separator: "/", omittingEmptySubsequences: false)
 
         if parts.count < 2 {
             throw FTNAddressError.missingNodeField
@@ -82,7 +82,7 @@ public class FTNAddress: Equatable, Hashable, CustomStringConvertible {
 
         // First element of array contains optional //
         // zone and network divided by colon symbol //
-        let zoneAndNet = parts[0].components(separatedBy: ":")
+        let zoneAndNet = parts[0].split(separator: ":", omittingEmptySubsequences: false)
 
         if zoneAndNet.count > 2 {
             throw FTNAddressError.extraColonCharacter
@@ -113,20 +113,20 @@ public class FTNAddress: Equatable, Hashable, CustomStringConvertible {
         }
 
         // Now parse node, optinal point and optional domain //
-        let addrAndDomain = parts[1].components(separatedBy: "@")
+        let addrAndDomain = parts[1].split(separator: "@", omittingEmptySubsequences: false)
         if addrAndDomain.count > 2 {
             throw FTNAddressError.extraAtCharacter
         }
 
         if addrAndDomain.count == 2 {
             // Domain is specified in the address //
-            domain = addrAndDomain[1]
+            domain = String(addrAndDomain[1])
         } else {
             domain = FTNAddress.defaultDomain
         }
 
         // Finally, get node and optional point fields //
-        let nodeAndPoint = addrAndDomain[0].components(separatedBy: ".")
+        let nodeAndPoint = addrAndDomain[0].split(separator: ".", omittingEmptySubsequences: false)
         if nodeAndPoint.count > 2 {
             throw FTNAddressError.extraDotCharacter
         }

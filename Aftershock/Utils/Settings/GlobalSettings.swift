@@ -46,6 +46,68 @@ public class GlobalSettings {
         }
     }
 
+    /// Fast, zero-copy accessors for frequently read UI/nodelist settings (avoids deep-copying InstanceSettings on every table cell).
+    public var currentFontSize: Int {
+        return accessQueue.sync {
+            if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {
+                return current.fontSize
+            }
+            if let f = UserDefaults.standard.string(forKey: SettingsHelper.Keys.fontSize), let parsed = Int(f), parsed > 0 {
+                return parsed
+            }
+            return SettingsHelper.DEFAULT_FONT_SIZE
+        }
+    }
+
+    public var currentUseFixedWidthFont: Bool {
+        return accessQueue.sync {
+            if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {
+                return current.useFixedWidthFont
+            }
+            return SettingsHelper.readBoolValue(from: .standard, forKey: SettingsHelper.Keys.useFixedWidthFont, defaultValue: false)
+        }
+    }
+
+    public var currentAppearanceMode: String {
+        return accessQueue.sync {
+            if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {
+                return current.appearanceMode
+            }
+            return UserDefaults.standard.string(forKey: SettingsHelper.Keys.appearanceMode) ?? SettingsHelper.DEFAULT_APPEARANCE_MODE
+        }
+    }
+
+    public var currentNodelistEnabled: Bool {
+        return accessQueue.sync {
+            if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {
+                return current.nodelistEnabled
+            }
+            return SettingsHelper.readBoolValue(from: .standard, forKey: SettingsHelper.Keys.nodelistEnabled, defaultValue: SettingsHelper.DEFAULT_NODELIST_ENABLED)
+        }
+    }
+
+    public var currentNodelistUpdateFrequency: String {
+        return accessQueue.sync {
+            if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {
+                return current.nodelistUpdateFrequency
+            }
+            let raw = (UserDefaults.standard.string(forKey: SettingsHelper.Keys.nodelistUpdateFrequency) ?? SettingsHelper.DEFAULT_NODELIST_UPDATE_FREQUENCY)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
+            return (raw == "daily" || raw == "weekly" || raw == "manual") ? raw : SettingsHelper.DEFAULT_NODELIST_UPDATE_FREQUENCY
+        }
+    }
+
+    public var currentNodelistURL: String {
+        return accessQueue.sync {
+            if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {
+                return current.nodelistURL
+            }
+            let raw = (UserDefaults.standard.string(forKey: SettingsHelper.Keys.nodelistURL) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return raw.isEmpty ? SettingsHelper.DEFAULT_NODELIST_URL : raw
+        }
+    }
+
     public func invalidate() {
         accessQueue.sync {
             defaultsSettingTimestamp += 1

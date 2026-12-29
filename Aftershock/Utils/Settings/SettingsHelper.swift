@@ -118,7 +118,7 @@ public class SettingsHelper {
     }
 
     /// Unvalidated editable settings model for binding with UI forms.
-    public struct RawSettings {
+    public struct RawSettings: Equatable {
         var sysopName: String
         var stationName: String
         var location: String
@@ -186,6 +186,10 @@ public class SettingsHelper {
 
     /// Helper to read a boolean that may have been stored either as Bool (in-app UI)
     /// or as "yes"/"no" String (Settings.bundle PSMultiValueSpecifier).
+    internal static func readBoolValue(from defaults: UserDefaults, forKey key: String, defaultValue: Bool) -> Bool {
+        return readBool(from: defaults, forKey: key, defaultValue: defaultValue)
+    }
+
     private static func readBool(from defaults: UserDefaults, forKey key: String, defaultValue: Bool) -> Bool {
         guard let raw = defaults.object(forKey: key) else {
             return defaultValue
@@ -473,7 +477,6 @@ public class SettingsHelper {
         defaults.set(String(validSize), forKey: Keys.fontSize)
         defaults.set(useFixedWidthFont, forKey: Keys.useFixedWidthFont)
         defaults.set(finalAppearance, forKey: Keys.appearanceMode)
-        defaults.synchronize()
 
         if defaults === UserDefaults.standard {
             if let current = GlobalSettings.instance.settings {
@@ -507,7 +510,6 @@ public class SettingsHelper {
         defaults.set(enabled, forKey: Keys.nodelistEnabled)
         defaults.set(finalFreq, forKey: Keys.nodelistUpdateFrequency)
         defaults.set(finalURL, forKey: Keys.nodelistURL)
-        defaults.synchronize()
 
         if defaults === UserDefaults.standard {
             if let current = GlobalSettings.instance.settings {
@@ -575,7 +577,6 @@ public class SettingsHelper {
         )
         let nodelistURL = raw.nodelistURL.trimmingCharacters(in: .whitespacesAndNewlines)
         defaults.set(nodelistURL.isEmpty ? DEFAULT_NODELIST_URL : nodelistURL, forKey: Keys.nodelistURL)
-        defaults.synchronize()
     }
 
     public static func retrieveSettings() throws {

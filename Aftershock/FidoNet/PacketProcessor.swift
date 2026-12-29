@@ -221,16 +221,32 @@ public class PacketProcessor {
 
     // MARK: - Formatting & Sanitization Helpers
 
+    private static let reNumberParenRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: "(?i)\\bRe[ \\t]*\\([ \\t]*\\d+[ \\t]*\\)[ \\t]*:",
+        options: []
+    )
+    private static let parenNumberRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: "[ \\t]*\\([ \\t]*\\d+[ \\t]*\\)",
+        options: []
+    )
+    private static let bodyLeadParenNumberRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: "^([ \\t]*)\\([ \\t]*\\d+[ \\t]*\\)[ \\t]*",
+        options: []
+    )
+
     /// Removes standalone numbers in parentheses (e.g. "Re(2): ...", "Subject (1)", "Sysop (2)")
     /// that remote FidoNet nodes or mailers append to Netmail replies, while preserving non-numeric
     /// parenthetical text and FTN addresses such as "(2:292/854)".
     public static func stripParenthesizedNumbers(from text: String) -> String {
+        guard text.contains("(") else {
+            return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         var result = text
-        if let reRegex = try? NSRegularExpression(pattern: "(?i)\\bRe[ \\t]*\\([ \\t]*\\d+[ \\t]*\\)[ \\t]*:", options: []) {
+        if let reRegex = reNumberParenRegex {
             let range = NSRange(result.startIndex..., in: result)
             result = reRegex.stringByReplacingMatches(in: result, options: [], range: range, withTemplate: "Re:")
         }
-        if let numParenRegex = try? NSRegularExpression(pattern: "[ \\t]*\\([ \\t]*\\d+[ \\t]*\\)", options: []) {
+        if let numParenRegex = parenNumberRegex {
             let range = NSRange(result.startIndex..., in: result)
             result = numParenRegex.stringByReplacingMatches(in: result, options: [], range: range, withTemplate: "")
         }
@@ -243,17 +259,21 @@ public class PacketProcessor {
     /// Removes standalone numbers in parentheses (e.g. "(362)") from each line of a Netmail body
     /// while preserving line breaks, leading indentation, and FTN addresses such as "(2:292/854)".
     public static func stripParenthesizedNumbersInBody(_ body: String) -> String {
-        guard let midRegex = try? NSRegularExpression(pattern: "[ \\t]*\\([ \\t]*\\d+[ \\t]*\\)", options: []),
-              let leadRegex = try? NSRegularExpression(pattern: "^([ \\t]*)\\([ \\t]*\\d+[ \\t]*\\)[ \\t]*", options: []) else {
+        guard body.contains("("),
+              let midRegex = parenNumberRegex,
+              let leadRegex = bodyLeadParenNumberRegex else {
             return body
         }
         let lines = body.components(separatedBy: "\n")
         let cleaned = lines.map { line -> String in
+            guard line.contains("(") else { return line }
             var updated = line
             let leadRange = NSRange(updated.startIndex..., in: updated)
             updated = leadRegex.stringByReplacingMatches(in: updated, options: [], range: leadRange, withTemplate: "$1")
-            let midRange = NSRange(updated.startIndex..., in: updated)
-            updated = midRegex.stringByReplacingMatches(in: updated, options: [], range: midRange, withTemplate: "")
+            if updated.contains("(") {
+                let midRange = NSRange(updated.startIndex..., in: updated)
+                updated = midRegex.stringByReplacingMatches(in: updated, options: [], range: midRange, withTemplate: "")
+            }
             return updated
         }
         return cleaned.joined(separator: "\n")
@@ -262,7 +282,7 @@ public class PacketProcessor {
     /// Formats the FidoNet tearline (`--- ...`) from settings (falling back to AfterShock/iOS version).
     public static func formattedTearline(
         tearlineSetting: String?,
-        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.4"
+        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5"
     ) -> String {
         let trimmed = (tearlineSetting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -325,7 +345,7 @@ public class PacketProcessor {
         let serialHex = PacketProcessor.nextMsgIdSerialHex()
         let msgId = "\(origAddress.string4D) \(serialHex)"
 
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.4"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5"
         let pidKludge = "PID: AfterShock/iOS \(version)"
         let tzutcKludge = "TZUTC: \(FidoPacket.formatTZUTC())"
 

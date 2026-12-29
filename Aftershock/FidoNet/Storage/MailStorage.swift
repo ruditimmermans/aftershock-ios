@@ -128,6 +128,7 @@ public class MailStorage {
 
     public static let shared = MailStorage()
     public static let didUpdateNotification = Notification.Name("AftershockMailStorageDidUpdate")
+    public static let updatedAreaTagUserInfoKey = "areaTag"
     public static let netmailTag = "NETMAIL"
     public static let sentNetmailTag = "SENT_NETMAIL"
 
@@ -139,9 +140,17 @@ public class MailStorage {
     public let msgbaseDirectory: URL
 
     private let accessQueue = DispatchQueue(label: "com.asvcorp.Aftershock.MailStorage")
+    private let persistenceQueue = DispatchQueue(label: "com.asvcorp.Aftershock.MailStorage.Persistence", qos: .utility)
     private let fileManager = FileManager.default
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
+
+    private var cachedAreas: [MessageArea]?
+    private var cachedMessagesByArea: [String: [StoredMessage]] = [:]
+    private var areaURLCache: [String: URL] = [:]
+    private var dirtyAreas = Set<String>()
+    private var deletedAreas = Set<String>()
+    private var areasMetadataDirty = false
 
     public init(rootDirectory: URL? = nil) {
         if let customRoot = rootDirectory {
@@ -174,7 +183,15 @@ public class MailStorage {
         }
     }
 
+    /// Ensures any queued asynchronous message/area writes are flushed to disk.
+    public func flushPendingWrites() {
+        persistenceQueue.sync {
+            self.flushDirtyStateOnPersistenceQueue()
+        }
+    }
+
     private func ensureNetmailAreasExistAndMigrate() {
+        var needsSyncFlush = false
         accessQueue.sync {
             var areas = loadAreasLocked()
             var areasModified = false
@@ -189,51 +206,62 @@ public class MailStorage {
             }
 
             // Migrate any previously stored outbound Netmail messages into the dedicated SENT_NETMAIL folder.
-            let netmailMessages = loadMessagesLocked(forArea: MailStorage.netmailTag)
-            let outboundInNetmail = netmailMessages.filter { $0.isOutbound }
-            if !outboundInNetmail.isEmpty {
-                let remainingInbound = netmailMessages.filter { !$0.isOutbound }
-                var sentMessages = loadMessagesLocked(forArea: MailStorage.sentNetmailTag)
-                var seenKeys = Set(sentMessages.map { $0.dedupKey })
+            let netmailCount = areas.first(where: { $0.tag == MailStorage.netmailTag })?.totalCount ?? 0
+            if netmailCount > 0 || fileManager.fileExists(atPath: messagesFileURL(forArea: MailStorage.netmailTag).path) {
+                let netmailMessages = loadMessagesLocked(forArea: MailStorage.netmailTag)
+                let outboundInNetmail = netmailMessages.filter { $0.isOutbound }
+                if !outboundInNetmail.isEmpty {
+                    let remainingInbound = netmailMessages.filter { !$0.isOutbound }
+                    var sentMessages = loadMessagesLocked(forArea: MailStorage.sentNetmailTag)
+                    var seenKeys = Set(sentMessages.map { $0.dedupKey })
 
-                for msg in outboundInNetmail {
-                    let migrated = StoredMessage(
-                        id: msg.id,
-                        areaTag: MailStorage.sentNetmailTag,
-                        fromName: msg.fromName,
-                        toName: msg.toName,
-                        fromAddress: msg.fromAddress,
-                        toAddress: msg.toAddress,
-                        subject: msg.subject,
-                        date: msg.date,
-                        dateString: msg.dateString,
-                        body: msg.body,
-                        kludges: msg.kludges,
-                        msgId: msg.msgId,
-                        replyId: msg.replyId,
-                        isRead: true,
-                        isOutbound: true,
-                        isSent: msg.isSent,
-                        attributesRaw: msg.attributesRaw
-                    )
-                    let key = migrated.dedupKey
-                    if !seenKeys.contains(key) {
-                        seenKeys.insert(key)
-                        sentMessages.append(migrated)
+                    for msg in outboundInNetmail {
+                        let migrated = StoredMessage(
+                            id: msg.id,
+                            areaTag: MailStorage.sentNetmailTag,
+                            fromName: msg.fromName,
+                            toName: msg.toName,
+                            fromAddress: msg.fromAddress,
+                            toAddress: msg.toAddress,
+                            subject: msg.subject,
+                            date: msg.date,
+                            dateString: msg.dateString,
+                            body: msg.body,
+                            kludges: msg.kludges,
+                            msgId: msg.msgId,
+                            replyId: msg.replyId,
+                            isRead: true,
+                            isOutbound: true,
+                            isSent: msg.isSent,
+                            attributesRaw: msg.attributesRaw
+                        )
+                        let key = migrated.dedupKey
+                        if !seenKeys.contains(key) {
+                            seenKeys.insert(key)
+                            sentMessages.append(migrated)
+                        }
                     }
+                    sentMessages.sort { $0.date < $1.date }
+
+                    cachedMessagesByArea[MailStorage.netmailTag] = remainingInbound
+                    cachedMessagesByArea[MailStorage.sentNetmailTag] = sentMessages
+                    dirtyAreas.insert(MailStorage.netmailTag)
+                    dirtyAreas.insert(MailStorage.sentNetmailTag)
+                    updateAreaMetadata(&areas, tag: MailStorage.netmailTag, messages: remainingInbound)
+                    updateAreaMetadata(&areas, tag: MailStorage.sentNetmailTag, messages: sentMessages)
+                    areasModified = true
                 }
-                sentMessages.sort { $0.date < $1.date }
-
-                saveMessagesLocked(remainingInbound, forArea: MailStorage.netmailTag)
-                saveMessagesLocked(sentMessages, forArea: MailStorage.sentNetmailTag)
-                updateAreaMetadata(&areas, tag: MailStorage.netmailTag, messages: remainingInbound)
-                updateAreaMetadata(&areas, tag: MailStorage.sentNetmailTag, messages: sentMessages)
-                areasModified = true
             }
 
+            let sorted = sortAreas(areas)
+            cachedAreas = sorted
             if areasModified {
-                saveAreasLocked(areas)
+                areasMetadataDirty = true
+                needsSyncFlush = true
             }
+        }
+        if needsSyncFlush {
+            flushPendingWrites()
         }
     }
 
@@ -272,7 +300,6 @@ public class MailStorage {
     /// Writes an outbound packet file atomically into the outbound spool directory.
     @discardableResult
     public func writeOutboundFile(data: Data, filename: String) throws -> URL {
-        createDirectoriesIfNeeded()
         let safeName = (filename as NSString).lastPathComponent
         let destURL = outboundDirectory.appendingPathComponent(safeName)
         try data.write(to: destURL, options: .atomic)
@@ -283,7 +310,6 @@ public class MailStorage {
     /// Writes an inbound file atomically into the inbound spool directory (avoiding collisions).
     @discardableResult
     public func saveInboundFile(data: Data, filename: String) throws -> URL {
-        createDirectoriesIfNeeded()
         let safeName = sanitizeFilename(filename)
         let destURL = uniqueFileURL(in: inboundDirectory, preferredName: safeName)
         try data.write(to: destURL, options: .atomic)
@@ -294,7 +320,6 @@ public class MailStorage {
     /// Moves a temporary received file into the inbound directory.
     @discardableResult
     public func moveIntoInbound(from tempURL: URL, filename: String) throws -> URL {
-        createDirectoriesIfNeeded()
         let safeName = sanitizeFilename(filename)
         let destURL = uniqueFileURL(in: inboundDirectory, preferredName: safeName)
         try fileManager.moveItem(at: tempURL, to: destURL)
@@ -308,7 +333,6 @@ public class MailStorage {
     }
 
     public func moveToBad(from url: URL) {
-        createDirectoriesIfNeeded()
         let dest = uniqueFileURL(in: badDirectory, preferredName: url.lastPathComponent)
         do {
             try fileManager.moveItem(at: url, to: dest)
@@ -318,7 +342,6 @@ public class MailStorage {
     }
 
     public func moveToFiles(from url: URL) {
-        createDirectoriesIfNeeded()
         let dest = uniqueFileURL(in: filesDirectory, preferredName: url.lastPathComponent)
         do {
             try fileManager.moveItem(at: url, to: dest)
@@ -328,7 +351,6 @@ public class MailStorage {
     }
 
     public func temporaryInboundURL(for filename: String) -> URL {
-        createDirectoriesIfNeeded()
         let safe = sanitizeFilename(filename)
         return inboundDirectory.appendingPathComponent("\(safe).\(UUID().uuidString.prefix(8)).tmp")
     }
@@ -361,8 +383,7 @@ public class MailStorage {
 
     public func getAreas() -> [MessageArea] {
         return accessQueue.sync {
-            let areas = loadAreasLocked()
-            return sortAreas(areas)
+            return loadAreasLocked()
         }
     }
 
@@ -371,35 +392,52 @@ public class MailStorage {
         let normalized = tag.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let finalTag = normalized.isEmpty ? MailStorage.netmailTag : normalized
         let trimmedDesc = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        var modified = false
         let area: MessageArea = accessQueue.sync {
             var areas = loadAreasLocked()
             if let idx = areas.firstIndex(where: { $0.tag == finalTag }) {
                 if !trimmedDesc.isEmpty && areas[idx].areaDescription != trimmedDesc {
                     areas[idx].areaDescription = trimmedDesc
-                    saveAreasLocked(areas)
+                    cachedAreas = sortAreas(areas)
+                    areasMetadataDirty = true
+                    modified = true
                 }
                 return areas[idx]
             }
             let created = MessageArea(tag: finalTag, areaDescription: trimmedDesc)
             areas.append(created)
-            saveAreasLocked(areas)
+            cachedAreas = sortAreas(areas)
+            deletedAreas.remove(finalTag)
+            areasMetadataDirty = true
+            modified = true
             return created
         }
-        postUpdateNotification()
+        if modified {
+            scheduleAsyncPersistence()
+            postUpdateNotification(areaTag: finalTag)
+        }
         return area
     }
 
     public func updateAreaDescription(tag: String, description: String) {
         let normalized = tag.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let trimmedDesc = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        var modified = false
         accessQueue.sync {
             var areas = loadAreasLocked()
             if let idx = areas.firstIndex(where: { $0.tag == normalized }) {
-                areas[idx].areaDescription = trimmedDesc
-                saveAreasLocked(areas)
+                if areas[idx].areaDescription != trimmedDesc {
+                    areas[idx].areaDescription = trimmedDesc
+                    cachedAreas = sortAreas(areas)
+                    areasMetadataDirty = true
+                    modified = true
+                }
             }
         }
-        postUpdateNotification()
+        if modified {
+            scheduleAsyncPersistence()
+            postUpdateNotification(areaTag: normalized)
+        }
     }
 
     public func totalUnreadCounts() -> (netmail: Int, echoes: Int) {
@@ -425,6 +463,28 @@ public class MailStorage {
         }
     }
 
+    /// Loads messages for an area without blocking the calling thread when a cold disk read is needed.
+    public func getMessagesAsync(inArea tag: String, completion: @escaping ([StoredMessage]) -> Void) {
+        let normalized = tag.uppercased()
+        if let cached: [StoredMessage] = accessQueue.sync(execute: { cachedMessagesByArea[normalized] }) {
+            if Thread.isMainThread {
+                completion(cached)
+            } else {
+                DispatchQueue.main.async {
+                    completion(cached)
+                }
+            }
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let loaded = self.getMessages(inArea: normalized)
+            DispatchQueue.main.async {
+                completion(loaded)
+            }
+        }
+    }
+
     /// Inserts messages into an area with deduplication and max-messages pruning.
     /// Returns the number of newly inserted (non-duplicate) messages.
     @discardableResult
@@ -432,9 +492,13 @@ public class MailStorage {
         guard !newMessages.isEmpty else { return 0 }
 
         var insertedTotal = 0
+        var singleChangedArea: String?
         accessQueue.sync {
             var areas = loadAreasLocked()
             let grouped = Dictionary(grouping: newMessages, by: { $0.areaTag.uppercased() })
+            if grouped.count == 1 {
+                singleChangedArea = grouped.keys.first
+            }
 
             for (areaTag, incoming) in grouped {
                 var existing = loadMessagesLocked(forArea: areaTag)
@@ -455,18 +519,23 @@ public class MailStorage {
                     if maxMessagesPerArea > 0 && existing.count > maxMessagesPerArea {
                         existing = Array(existing.suffix(maxMessagesPerArea))
                     }
-                    saveMessagesLocked(existing, forArea: areaTag)
+                    cachedMessagesByArea[areaTag] = existing
+                    deletedAreas.remove(areaTag)
+                    dirtyAreas.insert(areaTag)
                     insertedTotal += addedInArea
                 }
 
                 updateAreaMetadata(&areas, tag: areaTag, messages: existing)
             }
 
-            saveAreasLocked(areas)
+            cachedAreas = sortAreas(areas)
+            areasMetadataDirty = true
         }
 
+        flushPendingWrites()
+
         if insertedTotal > 0 {
-            postUpdateNotification()
+            postUpdateNotification(areaTag: singleChangedArea)
         }
         return insertedTotal
     }
@@ -478,34 +547,47 @@ public class MailStorage {
             var messages = loadMessagesLocked(forArea: normalized)
             if let idx = messages.firstIndex(where: { $0.id == id }), !messages[idx].isRead {
                 messages[idx].isRead = true
-                saveMessagesLocked(messages, forArea: normalized)
+                cachedMessagesByArea[normalized] = messages
+                dirtyAreas.insert(normalized)
                 var areas = loadAreasLocked()
                 updateAreaMetadata(&areas, tag: normalized, messages: messages)
-                saveAreasLocked(areas)
+                cachedAreas = sortAreas(areas)
+                areasMetadataDirty = true
                 changed = true
             }
         }
         if changed {
-            postUpdateNotification()
+            scheduleAsyncPersistence()
+            postUpdateNotification(areaTag: normalized)
         }
     }
 
     public func markAllRead(inArea tag: String) {
         let normalized = tag.uppercased()
+        var changed = false
         accessQueue.sync {
             var messages = loadMessagesLocked(forArea: normalized)
-            for idx in messages.indices {
+            for idx in messages.indices where !messages[idx].isRead {
                 messages[idx].isRead = true
+                changed = true
             }
-            saveMessagesLocked(messages, forArea: normalized)
-            var areas = loadAreasLocked()
-            updateAreaMetadata(&areas, tag: normalized, messages: messages)
-            saveAreasLocked(areas)
+            if changed {
+                cachedMessagesByArea[normalized] = messages
+                dirtyAreas.insert(normalized)
+                var areas = loadAreasLocked()
+                updateAreaMetadata(&areas, tag: normalized, messages: messages)
+                cachedAreas = sortAreas(areas)
+                areasMetadataDirty = true
+            }
         }
-        postUpdateNotification()
+        if changed {
+            scheduleAsyncPersistence()
+            postUpdateNotification(areaTag: normalized)
+        }
     }
 
     public func markOutboundMessagesSent() {
+        var anyModified = false
         accessQueue.sync {
             let areas = loadAreasLocked()
             for area in areas {
@@ -516,24 +598,39 @@ public class MailStorage {
                     modified = true
                 }
                 if modified {
-                    saveMessagesLocked(messages, forArea: area.tag)
+                    cachedMessagesByArea[area.tag] = messages
+                    dirtyAreas.insert(area.tag)
+                    anyModified = true
                 }
             }
         }
-        postUpdateNotification()
+        if anyModified {
+            flushPendingWrites()
+            postUpdateNotification()
+        }
     }
 
     public func deleteMessage(id: String, inArea tag: String) {
         let normalized = tag.uppercased()
+        var removed = false
         accessQueue.sync {
             var messages = loadMessagesLocked(forArea: normalized)
+            let beforeCount = messages.count
             messages.removeAll { $0.id == id }
-            saveMessagesLocked(messages, forArea: normalized)
-            var areas = loadAreasLocked()
-            updateAreaMetadata(&areas, tag: normalized, messages: messages)
-            saveAreasLocked(areas)
+            if messages.count != beforeCount {
+                cachedMessagesByArea[normalized] = messages
+                dirtyAreas.insert(normalized)
+                var areas = loadAreasLocked()
+                updateAreaMetadata(&areas, tag: normalized, messages: messages)
+                cachedAreas = sortAreas(areas)
+                areasMetadataDirty = true
+                removed = true
+            }
         }
-        postUpdateNotification()
+        if removed {
+            scheduleAsyncPersistence()
+            postUpdateNotification(areaTag: normalized)
+        }
     }
 
     public func deleteArea(tag: String) {
@@ -542,10 +639,14 @@ public class MailStorage {
         accessQueue.sync {
             var areas = loadAreasLocked()
             areas.removeAll { $0.tag == normalized }
-            saveAreasLocked(areas)
-            try? fileManager.removeItem(at: messagesFileURL(forArea: normalized))
+            cachedAreas = sortAreas(areas)
+            cachedMessagesByArea.removeValue(forKey: normalized)
+            dirtyAreas.remove(normalized)
+            deletedAreas.insert(normalized)
+            areasMetadataDirty = true
         }
-        postUpdateNotification()
+        scheduleAsyncPersistence()
+        postUpdateNotification(areaTag: normalized)
     }
 
     // MARK: - Persistence Helpers
@@ -555,45 +656,104 @@ public class MailStorage {
     }
 
     private func messagesFileURL(forArea tag: String) -> URL {
-        let hash = FidoCrypto.encodeHex(FidoCrypto.md5(Data(tag.uppercased().utf8)))
-        return msgbaseDirectory.appendingPathComponent("area_\(hash).json")
+        let upper = tag.uppercased()
+        if let cached = areaURLCache[upper] {
+            return cached
+        }
+        let hash = FidoCrypto.encodeHex(FidoCrypto.md5(Data(upper.utf8)))
+        let url = msgbaseDirectory.appendingPathComponent("area_\(hash).json")
+        areaURLCache[upper] = url
+        return url
     }
 
     private func loadAreasLocked() -> [MessageArea] {
+        if let cached = cachedAreas {
+            return cached
+        }
         guard let data = try? Data(contentsOf: areasFileURL),
               let areas = try? decoder.decode([MessageArea].self, from: data) else {
-            return [
+            let defaults = sortAreas([
                 MessageArea(tag: MailStorage.netmailTag),
                 MessageArea(tag: MailStorage.sentNetmailTag)
-            ]
+            ])
+            cachedAreas = defaults
+            return defaults
         }
-        return areas
-    }
-
-    private func saveAreasLocked(_ areas: [MessageArea]) {
-        if let data = try? encoder.encode(sortAreas(areas)) {
-            try? data.write(to: areasFileURL, options: .atomic)
-        }
+        let sorted = sortAreas(areas)
+        cachedAreas = sorted
+        return sorted
     }
 
     private func loadMessagesLocked(forArea tag: String) -> [StoredMessage] {
-        let url = messagesFileURL(forArea: tag)
-        guard let data = try? Data(contentsOf: url),
-              let messages = try? decoder.decode([StoredMessage].self, from: data) else {
+        let upper = tag.uppercased()
+        if let cached = cachedMessagesByArea[upper] {
+            return cached
+        }
+        if deletedAreas.contains(upper) {
             return []
         }
+        let url = messagesFileURL(forArea: upper)
+        guard let data = try? Data(contentsOf: url),
+              let messages = try? decoder.decode([StoredMessage].self, from: data) else {
+            cachedMessagesByArea[upper] = []
+            return []
+        }
+        cachedMessagesByArea[upper] = messages
         return messages
     }
 
-    private func saveMessagesLocked(_ messages: [StoredMessage], forArea tag: String) {
-        let url = messagesFileURL(forArea: tag)
-        if let data = try? encoder.encode(messages) {
-            try? data.write(to: url, options: .atomic)
+    private func scheduleAsyncPersistence() {
+        persistenceQueue.async { [weak self] in
+            self?.flushDirtyStateOnPersistenceQueue()
+        }
+    }
+
+    private func flushDirtyStateOnPersistenceQueue() {
+        var areasToSave: [MessageArea]?
+        var messageSnapshots: [(url: URL, messages: [StoredMessage])] = []
+        var urlsToDelete: [URL] = []
+
+        accessQueue.sync {
+            if areasMetadataDirty, let areas = cachedAreas {
+                areasToSave = areas
+                areasMetadataDirty = false
+            }
+            if !dirtyAreas.isEmpty {
+                for tag in dirtyAreas {
+                    if let msgs = cachedMessagesByArea[tag] {
+                        messageSnapshots.append((messagesFileURL(forArea: tag), msgs))
+                    }
+                }
+                dirtyAreas.removeAll()
+            }
+            if !deletedAreas.isEmpty {
+                for tag in deletedAreas {
+                    urlsToDelete.append(messagesFileURL(forArea: tag))
+                }
+                deletedAreas.removeAll()
+            }
+        }
+
+        for snapshot in messageSnapshots {
+            if let data = try? encoder.encode(snapshot.messages) {
+                try? data.write(to: snapshot.url, options: .atomic)
+            }
+        }
+        for url in urlsToDelete {
+            try? fileManager.removeItem(at: url)
+        }
+        if let areas = areasToSave {
+            if let data = try? encoder.encode(areas) {
+                try? data.write(to: areasFileURL, options: .atomic)
+            }
         }
     }
 
     private func updateAreaMetadata(_ areas: inout [MessageArea], tag: String, messages: [StoredMessage]) {
-        let unread = messages.filter { !$0.isRead }.count
+        var unread = 0
+        for msg in messages where !msg.isRead {
+            unread += 1
+        }
         let lastDate = messages.last?.date
         if let idx = areas.firstIndex(where: { $0.tag == tag }) {
             areas[idx].totalCount = messages.count
@@ -616,9 +776,10 @@ public class MailStorage {
         }
     }
 
-    private func postUpdateNotification() {
+    private func postUpdateNotification(areaTag: String? = nil) {
+        let userInfo: [AnyHashable: Any]? = areaTag.map { [MailStorage.updatedAreaTagUserInfoKey: $0] }
         DispatchQueue.main.async {
-            NotificationCenter.default.post(name: MailStorage.didUpdateNotification, object: nil)
+            NotificationCenter.default.post(name: MailStorage.didUpdateNotification, object: nil, userInfo: userInfo)
         }
     }
 }

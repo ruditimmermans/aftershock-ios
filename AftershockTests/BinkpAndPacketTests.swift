@@ -902,4 +902,89 @@ class BinkpAndPacketTests: XCTestCase {
             XCTAssertEqual(error as? SettingsHelper.SettingsError, .badNodelistURL)
         }
     }
+
+    func testMailStorageCachePersistenceAndNodelistAsyncSearch() throws {
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let msg1 = StoredMessage(
+            areaTag: "FIDOTEST",
+            fromName: "Alice",
+            toName: "All",
+            fromAddress: "2:292/100",
+            toAddress: "2:292/854",
+            subject: "First",
+            date: Date(timeIntervalSince1970: 1_700_000_000),
+            dateString: "14 Nov 23  22:13:20",
+            body: "Hello 1",
+            kludges: [],
+            msgId: "2:292/100 00000001",
+            replyId: nil,
+            isRead: false
+        )
+        let msg2 = StoredMessage(
+            areaTag: "FIDOTEST",
+            fromName: "Bob",
+            toName: "All",
+            fromAddress: "2:292/101",
+            toAddress: "2:292/854",
+            subject: "Second",
+            date: Date(timeIntervalSince1970: 1_700_000_100),
+            dateString: "14 Nov 23  22:15:00",
+            body: "Hello 2",
+            kludges: [],
+            msgId: "2:292/101 00000002",
+            replyId: nil,
+            isRead: false
+        )
+        XCTAssertEqual(storage.addMessages([msg1, msg2]), 2)
+        XCTAssertEqual(storage.totalUnreadCounts().echoes, 2)
+
+        // Marking a message read updates in-memory cache immediately and persists after flush
+        storage.markMessageRead(id: msg1.id, inArea: "FIDOTEST")
+        XCTAssertEqual(storage.totalUnreadCounts().echoes, 1)
+
+        let asyncLoadExp = expectation(description: "getMessagesAsync returns cached messages")
+        storage.getMessagesAsync(inArea: "FIDOTEST") { loaded in
+            XCTAssertEqual(loaded.count, 2)
+            XCTAssertEqual(loaded.first?.isRead, true)
+            XCTAssertEqual(loaded.last?.isRead, false)
+            asyncLoadExp.fulfill()
+        }
+        wait(for: [asyncLoadExp], timeout: 2.0)
+
+        storage.flushPendingWrites()
+
+        let reopened = MailStorage(rootDirectory: tempRoot)
+        let persisted = reopened.getMessages(inArea: "FIDOTEST")
+        XCTAssertEqual(persisted.count, 2)
+        XCTAssertEqual(persisted.first?.isRead, true)
+        XCTAssertEqual(reopened.totalUnreadCounts().echoes, 1)
+
+        // Verify deleteArea clears both cache and disk cleanly
+        reopened.deleteArea(tag: "FIDOTEST")
+        XCTAssertTrue(reopened.getMessages(inArea: "FIDOTEST").isEmpty)
+        reopened.flushPendingWrites()
+        let reopenedAfterDelete = MailStorage(rootDirectory: tempRoot)
+        XCTAssertTrue(reopenedAfterDelete.getMessages(inArea: "FIDOTEST").isEmpty)
+
+        // Verify NodelistManager async search with multi-token query and zone filter
+        let sampleNodelist = """
+        Zone,2,Eur_Zone_2,Antwerp_BE,Ward_Dossche,-Unpublished-,300,CM,IBN
+        Host,292,Belgium_Net,Antwerp_BE,Net_Host,-Unpublished-,300,CM,IBN
+        ,140,AfterShock_BBS,Antwerp_BE,Rudi_Timmermans,-Unpublished-,300,CM,IBN
+        Zone,1,North_America,USA,Zone_1_Coord,-Unpublished-,300,CM,IBN
+        Host,103,Orange_County,California_US,John_Smith,-Unpublished-,300,CM
+        ,705,Pacific_BBS,Irvine_US,Alice_Jones,-Unpublished-,300,CM
+        """
+        let manager = NodelistManager(storageDirectory: tempRoot.appendingPathComponent("nodelist_async", isDirectory: true), logger: { _ in })
+        _ = try manager.importRawNodelist(data: Data(sampleNodelist.utf8), filename: "nodelist.001", sourceURL: SettingsHelper.DEFAULT_NODELIST_URL)
+
+        let searchExp = expectation(description: "searchAsync returns zones and matching entries")
+        manager.searchAsync(query: "rudi antwerp", zone: 2) { zones, results in
+            XCTAssertEqual(zones, [1, 2])
+            XCTAssertEqual(results.count, 1)
+            XCTAssertEqual(results.first?.address, "2:292/140")
+            searchExp.fulfill()
+        }
+        wait(for: [searchExp], timeout: 2.0)
+    }
 }

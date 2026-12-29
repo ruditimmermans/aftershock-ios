@@ -282,20 +282,20 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate 
 
     private func prefillFields() {
         let settings = GlobalSettings.instance.settings
-        let raw = SettingsHelper.loadRawSettings()
+        let raw: SettingsHelper.RawSettings? = settings == nil ? SettingsHelper.loadRawSettings() : nil
 
         let uplinkAddr = settings?.uplinkFtnAddress.string4D
-            ?? raw.uplinkFtnAddr.trimmingCharacters(in: .whitespacesAndNewlines)
-        let newMessageHeader = settings?.newMessageHeader ?? raw.newMessageHeader
-        let replyHeader = settings?.replyHeader ?? raw.replyHeader
-        let signature = settings?.signature ?? raw.signature
-        let tearlineSetting = settings?.tearline ?? raw.tearline
-        let originSetting = settings?.origin ?? raw.origin
-        let stationName = settings?.stationName ?? raw.stationName
+            ?? (raw?.uplinkFtnAddr.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        let newMessageHeader = settings?.newMessageHeader ?? (raw?.newMessageHeader ?? "")
+        let replyHeader = settings?.replyHeader ?? (raw?.replyHeader ?? "")
+        let signature = settings?.signature ?? (raw?.signature ?? "")
+        let tearlineSetting = settings?.tearline ?? (raw?.tearline ?? "")
+        let originSetting = settings?.origin ?? (raw?.origin ?? "")
+        let stationName = settings?.stationName ?? (raw?.stationName ?? "")
 
         var primaryAddr = settings?.primaryAddress
-        if primaryAddr == nil {
-            let firstToken = raw.ftnAddrs
+        if primaryAddr == nil, let rawAddrs = raw?.ftnAddrs {
+            let firstToken = rawAddrs
                 .replacingOccurrences(of: ",", with: " ")
                 .split(whereSeparator: { $0.isWhitespace })
                 .first
