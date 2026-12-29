@@ -101,41 +101,175 @@ public enum FidoCodepage: String, CaseIterable {
         }
     }
 
+    /// Normalizes iOS smart punctuation, typographic symbols, special spaces, invisible
+    /// formatting characters, and canonically decomposed (NFD) accents into clean
+    /// FidoNet-compatible text.
+    ///
+    /// Legitimate language characters (such as Western European accents and Cyrillic)
+    /// are preserved in precomposed (NFC) form so they encode cleanly in their codepage.
+    public static func normalizeForFidoNet(_ string: String) -> String {
+        guard !string.isEmpty else { return string }
+        let composed = string.precomposedStringWithCanonicalMapping
+
+        var needsReplacement = false
+        for scalar in composed.unicodeScalars {
+            if scalar.value >= 0x80 && typographicReplacement(for: scalar.value) != nil {
+                needsReplacement = true
+                break
+            }
+        }
+        guard needsReplacement else { return composed }
+
+        var result = String()
+        result.reserveCapacity(composed.count)
+        for scalar in composed.unicodeScalars {
+            if scalar.value < 0x80 {
+                result.unicodeScalars.append(scalar)
+            } else if let replacement = typographicReplacement(for: scalar.value) {
+                result.append(replacement)
+            } else {
+                result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
+    }
+
     /// Encodes a Swift String into raw bytes using this codepage.
     /// When `replaceRussianN` is true and encoding as CP866, Cyrillic capital 'Н' (U+041D, 0x8D)
     /// is replaced with Latin 'H' (0x48) to prevent soft-CR (0x8D) stripping by legacy FidoNet tossers.
     public func encode(_ string: String, replaceRussianN: Bool = false) -> Data {
+        let composed = string.precomposedStringWithCanonicalMapping
         switch self {
         case .utf8:
-            return Data(string.utf8)
+            return Data(composed.utf8)
         case .ascii:
             var bytes = [UInt8]()
-            bytes.reserveCapacity(string.count)
-            for scalar in string.unicodeScalars {
-                bytes.append(scalar.value < 128 ? UInt8(scalar.value) : 0x3F)
+            bytes.reserveCapacity(composed.count)
+            for scalar in composed.unicodeScalars {
+                if scalar.value < 0x80 {
+                    bytes.append(UInt8(scalar.value))
+                } else {
+                    FidoCodepage.appendFallbackASCII(for: scalar, to: &bytes)
+                }
             }
             return Data(bytes)
         case .latin1:
             var bytes = [UInt8]()
-            bytes.reserveCapacity(string.count)
-            for scalar in string.unicodeScalars {
-                bytes.append(scalar.value < 256 ? UInt8(scalar.value) : 0x3F)
+            bytes.reserveCapacity(composed.count)
+            for scalar in composed.unicodeScalars {
+                if scalar.value < 0x100 {
+                    bytes.append(UInt8(scalar.value))
+                } else {
+                    FidoCodepage.appendFallbackASCII(for: scalar, to: &bytes)
+                }
             }
             return Data(bytes)
         case .cp437:
-            return FidoCodepage.encodeTable(string, reverseMap: FidoCodepage.cp437Reverse, replaceRussianN: false)
+            return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.cp437Reverse, replaceRussianN: false)
         case .cp866:
-            return FidoCodepage.encodeTable(string, reverseMap: FidoCodepage.cp866Reverse, replaceRussianN: replaceRussianN)
+            return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.cp866Reverse, replaceRussianN: replaceRussianN)
         case .cp850:
-            return FidoCodepage.encodeTable(string, reverseMap: FidoCodepage.cp850Reverse, replaceRussianN: false)
+            return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.cp850Reverse, replaceRussianN: false)
         case .cp1251:
-            return FidoCodepage.encodeTable(string, reverseMap: FidoCodepage.cp1251Reverse, replaceRussianN: false)
+            return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.cp1251Reverse, replaceRussianN: false)
         case .koi8r:
-            return FidoCodepage.encodeTable(string, reverseMap: FidoCodepage.koi8rReverse, replaceRussianN: false)
+            return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.koi8rReverse, replaceRussianN: false)
         }
     }
 
-    // MARK: - Table Helpers
+    // MARK: - Normalization & Table Helpers
+
+    private static func typographicReplacement(for value: UInt32) -> String? {
+        switch value {
+        // Curly single quotes, primes, and fullwidth apostrophe -> ASCII '
+        case 0x2018, 0x2019, 0x201A, 0x201B, 0x2032, 0x2035, 0x02BC, 0x02B9, 0xFF07:
+            return "'"
+        // Curly double quotes, double primes, and fullwidth quote -> ASCII "
+        case 0x201C, 0x201D, 0x201E, 0x201F, 0x2033, 0x2036, 0xFF02:
+            return "\""
+        // Single angle quotes -> ASCII < / >
+        case 0x2039:
+            return "<"
+        case 0x203A:
+            return ">"
+        // Hyphens, en-dash, figure dash, minus -> ASCII -
+        case 0x2010, 0x2011, 0x2012, 0x2013, 0x2212, 0xFE63, 0xFF0D:
+            return "-"
+        // Em-dash and horizontal bar -> ASCII --
+        case 0x2014, 0x2015, 0xFE58:
+            return "--"
+        // Horizontal ellipsis -> ASCII ...
+        case 0x2026:
+            return "..."
+        // Bullets -> ASCII *
+        case 0x2022, 0x2023, 0x25E6:
+            return "*"
+        // Non-breaking and typographic spaces -> ASCII space
+        case 0x00A0, 0x1680, 0x2000...0x200A, 0x202F, 0x205F, 0x3000:
+            return " "
+        // Unicode line and paragraph separators -> newline
+        case 0x2028, 0x2029:
+            return "\n"
+        // Soft hyphen, zero-width formatting characters, BOM, object replacement -> strip
+        case 0x00AD, 0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0xFFFC:
+            return ""
+        default:
+            return nil
+        }
+    }
+
+    private static func singleByteFallbackASCII(for value: UInt32) -> String? {
+        if let typographic = typographicReplacement(for: value) {
+            return typographic
+        }
+        switch value {
+        case 0x00AB: return "<<"
+        case 0x00BB: return ">>"
+        case 0x20AC: return "EUR"
+        case 0x00A9: return "(c)"
+        case 0x00AE: return "(R)"
+        case 0x2122: return "(TM)"
+        case 0x00D7: return "x"
+        case 0x00F7: return "/"
+        case 0x00B1: return "+/-"
+        case 0x00BC: return "1/4"
+        case 0x00BD: return "1/2"
+        case 0x00BE: return "3/4"
+        case 0x2116: return "No."
+        case 0x0152: return "OE"
+        case 0x0153: return "oe"
+        case 0x00DF: return "ss"
+        case 0x00C6: return "AE"
+        case 0x00E6: return "ae"
+        case 0x0141: return "L"
+        case 0x0142: return "l"
+        case 0x00D8: return "O"
+        case 0x00F8: return "o"
+        case 0x00D0: return "D"
+        case 0x00F0: return "d"
+        default:
+            return nil
+        }
+    }
+
+    private static func appendFallbackASCII(for scalar: UnicodeScalar, to bytes: inout [UInt8]) {
+        if let fallback = singleByteFallbackASCII(for: scalar.value) {
+            bytes.append(contentsOf: fallback.utf8)
+            return
+        }
+        // Try canonical decomposition to preserve the ASCII base letter for accented Latin characters
+        // not present in the target single-byte codepage (e.g. 'č' -> 'c' in CP437).
+        let decomposed = String(scalar).decomposedStringWithCanonicalMapping
+        var asciiBase = [UInt8]()
+        for part in decomposed.unicodeScalars where part.value >= 0x20 && part.value < 0x7F {
+            asciiBase.append(UInt8(part.value))
+        }
+        if !asciiBase.isEmpty {
+            bytes.append(contentsOf: asciiBase)
+            return
+        }
+        bytes.append(0x3F) // '?'
+    }
 
     private static func decodeTable(_ data: Data, table: [UInt16]) -> String {
         var scalars = String.UnicodeScalarView()
@@ -179,7 +313,7 @@ public enum FidoCodepage: String, CaseIterable {
             } else if let mapped = reverseMap[v] {
                 bytes.append(mapped)
             } else {
-                bytes.append(0x3F) // '?'
+                appendFallbackASCII(for: scalar, to: &bytes)
             }
         }
         return Data(bytes)
