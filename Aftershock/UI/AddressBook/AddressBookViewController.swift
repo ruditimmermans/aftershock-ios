@@ -375,8 +375,12 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
 
         switch mode {
         case .select(let onSelect):
-            dismiss(animated: true) {
-                onSelect(entry)
+            onSelect(entry)
+            let presenter = navigationController?.presentingViewController ?? presentingViewController
+            if let presenter = presenter {
+                presenter.dismiss(animated: true, completion: nil)
+            } else {
+                dismiss(animated: true, completion: nil)
             }
         case .manage:
             presentActions(for: entry, at: indexPath)

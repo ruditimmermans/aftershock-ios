@@ -11,10 +11,12 @@ import UIKit
 final class AboutViewController: UIViewController {
 
     static let repositoryURLString = "https://github.com/ruditimmermans/aftershock-ios"
-    static let fallbackVersion = "1.3"
+    static let appDisplayName = "AfterShock IOS"
+    static let fallbackVersion = "1.4"
 
     private let scrollView = UIScrollView()
     private let contentStack = UIStackView()
+    private let appNameLabel = UILabel()
     private let cardView = UIView()
     private let aboutTextView = UITextView()
     private let repoButton = HoloButton(title: NSLocalizedString("Open GitHub Repository", comment: ""))
@@ -27,6 +29,10 @@ final class AboutViewController: UIViewController {
             return shortVersion
         }
         return fallbackVersion
+    }
+
+    var displayedAppName: String {
+        return appNameLabel.text ?? ""
     }
 
     var displayedAboutText: String {
@@ -92,8 +98,7 @@ final class AboutViewController: UIViewController {
             iconView.heightAnchor.constraint(equalToConstant: 72)
         ])
 
-        let appNameLabel = UILabel()
-        appNameLabel.text = "AfterShock"
+        appNameLabel.text = AboutViewController.appDisplayName
         appNameLabel.font = UIFont.systemFont(ofSize: 22, weight: .semibold)
         appNameLabel.textColor = AfterShockTheme.primaryText
         appNameLabel.textAlignment = .center
