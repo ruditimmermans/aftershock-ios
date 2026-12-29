@@ -8,7 +8,7 @@
 
 import UIKit
 
-final class ComposeMessageViewController: UIViewController {
+final class ComposeMessageViewController: UIViewController, UITextFieldDelegate {
 
     private let areaTag: String
     private let replyTo: StoredMessage?
@@ -22,9 +22,40 @@ final class ComposeMessageViewController: UIViewController {
     private let addressBookButton = HoloButton(title: NSLocalizedString("Address Book", comment: ""))
     private let nodelistButton = HoloButton(title: NSLocalizedString("Nodelist", comment: ""))
 
+    private var bodyTextViewBottomConstraint: NSLayoutConstraint?
+    private var newMessageHeaderTemplate: String = ""
+    private var lastRenderedNewMessageHeader: String?
+
     private var isNetmail: Bool {
         return areaTag.uppercased() == MailStorage.netmailTag
             || areaTag.uppercased() == MailStorage.sentNetmailTag
+    }
+
+    static func expandNewMessageHeader(template: String, recipientName: String) -> String {
+        return template.replacingOccurrences(
+            of: "%to%",
+            with: recipientName,
+            options: .caseInsensitive
+        )
+    }
+
+    var currentToName: String {
+        return toNameField.text ?? ""
+    }
+
+    var currentToAddress: String {
+        return toAddressField.text ?? ""
+    }
+
+    var currentBodyText: String {
+        return bodyTextView.text ?? ""
+    }
+
+    var hasKeyboardAccessoryView: Bool {
+        return bodyTextView.inputAccessoryView != nil
+            || toNameField.inputAccessoryView != nil
+            || toAddressField.inputAccessoryView != nil
+            || subjectField.inputAccessoryView != nil
     }
 
     init(
@@ -77,8 +108,8 @@ final class ComposeMessageViewController: UIViewController {
 
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(keyboardWillShow(_:)),
-            name: UIResponder.keyboardWillShowNotification,
+            selector: #selector(keyboardWillChangeFrame(_:)),
+            name: UIResponder.keyboardWillChangeFrameNotification,
             object: nil
         )
         NotificationCenter.default.addObserver(
@@ -132,6 +163,9 @@ final class ComposeMessageViewController: UIViewController {
             font: editorFont,
             fontSize: fontSize
         )
+        toNameField.returnKeyType = .next
+        toNameField.delegate = self
+        toNameField.addTarget(self, action: #selector(toNameDidChange), for: .editingChanged)
 
         let buttonFontSize = max(14.0, min(fontSize, 20.0))
         addressBookButton.titleLabel?.font = UIFont.systemFont(ofSize: buttonFontSize, weight: .regular)
@@ -162,6 +196,8 @@ final class ComposeMessageViewController: UIViewController {
             )
             toAddressField.autocapitalizationType = .none
             toAddressField.autocorrectionType = .no
+            toAddressField.returnKeyType = .next
+            toAddressField.delegate = self
 
             nodelistButton.titleLabel?.font = UIFont.systemFont(ofSize: buttonFontSize, weight: .regular)
             nodelistButton.titleLabel?.adjustsFontSizeToFitWidth = true
@@ -184,9 +220,11 @@ final class ComposeMessageViewController: UIViewController {
             font: editorFont,
             fontSize: fontSize
         )
+        subjectField.returnKeyType = .next
+        subjectField.delegate = self
         stack.addArrangedSubview(subjectField)
 
-        // Message body editor with Done toolbar
+        // Message body editor (no keyboard accessory bar so the editor stays clearly visible)
         bodyTextView.font = editorFont
         bodyTextView.backgroundColor = AfterShockTheme.fieldBackground
         bodyTextView.textColor = AfterShockTheme.primaryText
@@ -194,34 +232,17 @@ final class ComposeMessageViewController: UIViewController {
         bodyTextView.layer.borderColor = AfterShockTheme.fieldBorder.cgColor
         bodyTextView.layer.cornerRadius = 2.0
         bodyTextView.textContainerInset = UIEdgeInsets(top: 8, left: 6, bottom: 8, right: 6)
+        bodyTextView.alwaysBounceVertical = true
+        bodyTextView.keyboardDismissMode = .interactive
         bodyTextView.translatesAutoresizingMaskIntoConstraints = false
-
-        let kbToolbar = UIToolbar()
-        kbToolbar.sizeToFit()
-        let abBarButton = UIBarButtonItem(
-            title: NSLocalizedString("Address Book", comment: ""),
-            style: .plain,
-            target: self,
-            action: #selector(openAddressBookTapped)
-        )
-        let nodelistBarButton = UIBarButtonItem(
-            title: NSLocalizedString("Nodelist", comment: ""),
-            style: .plain,
-            target: self,
-            action: #selector(openNodelistTapped)
-        )
-        let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
-        let done = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(dismissKeyboard))
-        kbToolbar.items = [abBarButton, nodelistBarButton, flex, done]
-        bodyTextView.inputAccessoryView = kbToolbar
-        toNameField.inputAccessoryView = kbToolbar
-        toAddressField.inputAccessoryView = kbToolbar
-        subjectField.inputAccessoryView = kbToolbar
 
         view.addSubview(stack)
         view.addSubview(bodyTextView)
 
         let guide = view.safeAreaLayoutGuide
+        let bottomConstraint = bodyTextView.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -10)
+        self.bodyTextViewBottomConstraint = bottomConstraint
+
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: guide.topAnchor, constant: 10),
             stack.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 12),
@@ -230,7 +251,7 @@ final class ComposeMessageViewController: UIViewController {
             bodyTextView.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 10),
             bodyTextView.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 12),
             bodyTextView.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -12),
-            bodyTextView.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -10)
+            bottomConstraint
         ])
     }
 
@@ -419,10 +440,18 @@ final class ComposeMessageViewController: UIViewController {
             var lines = [String]()
             if !newMessageHeader.isEmpty {
                 let recipientName = toNameField.text ?? ""
-                lines.append(newMessageHeader.replacingOccurrences(of: "%to%", with: recipientName))
+                let renderedHeader = ComposeMessageViewController.expandNewMessageHeader(
+                    template: newMessageHeader,
+                    recipientName: recipientName
+                )
+                newMessageHeaderTemplate = newMessageHeader
+                lastRenderedNewMessageHeader = renderedHeader
+                lines.append(renderedHeader)
                 lines.append("")
                 cursorOffset = (lines.joined(separator: "\n") as NSString).length
             } else {
+                newMessageHeaderTemplate = ""
+                lastRenderedNewMessageHeader = nil
                 cursorOffset = 0
             }
             lines.append("")
@@ -440,22 +469,85 @@ final class ComposeMessageViewController: UIViewController {
         }
     }
 
+    func applySelectedRecipient(name: String, address: String?) {
+        toNameField.text = name
+        if isNetmail, let address = address {
+            toAddressField.text = address
+        }
+        updateNewMessageHeader(for: name)
+    }
+
+    private func updateNewMessageHeader(for recipientName: String) {
+        guard replyTo == nil, forwardMessage == nil else { return }
+        guard !newMessageHeaderTemplate.isEmpty,
+              let previousHeader = lastRenderedNewMessageHeader else {
+            return
+        }
+
+        let updatedHeader = ComposeMessageViewController.expandNewMessageHeader(
+            template: newMessageHeaderTemplate,
+            recipientName: recipientName
+        )
+        guard updatedHeader != previousHeader else { return }
+
+        let currentBody = bodyTextView.text ?? ""
+        guard currentBody.hasPrefix(previousHeader) else { return }
+
+        let oldRange = bodyTextView.selectedRange
+        let previousLen = (previousHeader as NSString).length
+        let updatedLen = (updatedHeader as NSString).length
+        let delta = updatedLen - previousLen
+
+        let suffix = String(currentBody.dropFirst(previousHeader.count))
+        bodyTextView.text = updatedHeader + suffix
+        lastRenderedNewMessageHeader = updatedHeader
+
+        let newMaxLen = (bodyTextView.text as NSString).length
+        let newLocation: Int
+        if oldRange.location >= previousLen {
+            newLocation = max(0, min(newMaxLen, oldRange.location + delta))
+        } else {
+            newLocation = max(0, min(newMaxLen, updatedLen))
+        }
+        let newLength = max(0, min(newMaxLen - newLocation, oldRange.length))
+        bodyTextView.selectedRange = NSRange(location: newLocation, length: newLength)
+    }
+
     private func extractInitials(from name: String) -> String {
         let parts = name.split(whereSeparator: { $0.isWhitespace })
         let chars = parts.compactMap { $0.first }
         return chars.isEmpty ? "F" : String(chars.prefix(2))
     }
 
+    // MARK: - UITextFieldDelegate
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        if textField === toNameField {
+            if isNetmail {
+                toAddressField.becomeFirstResponder()
+            } else {
+                subjectField.becomeFirstResponder()
+            }
+        } else if textField === toAddressField {
+            subjectField.becomeFirstResponder()
+        } else if textField === subjectField {
+            bodyTextView.becomeFirstResponder()
+        } else {
+            textField.resignFirstResponder()
+        }
+        return true
+    }
+
     // MARK: - Actions
+
+    @objc private func toNameDidChange() {
+        updateNewMessageHeader(for: toNameField.text ?? "")
+    }
 
     @objc private func openAddressBookTapped() {
         view.endEditing(true)
         let picker = AddressBookViewController(mode: .select(onSelect: { [weak self] entry in
-            guard let self = self else { return }
-            self.toNameField.text = entry.name
-            if self.isNetmail {
-                self.toAddressField.text = entry.displayAddress
-            }
+            self?.applySelectedRecipient(name: entry.name, address: entry.displayAddress)
         }))
         let nav = AfterShockNavigationController(rootViewController: picker)
         present(nav, animated: true, completion: nil)
@@ -464,34 +556,47 @@ final class ComposeMessageViewController: UIViewController {
     @objc private func openNodelistTapped() {
         view.endEditing(true)
         let picker = NodelistViewController(mode: .select(initialQuery: nil, onSelect: { [weak self] entry in
-            guard let self = self else { return }
-            self.toNameField.text = entry.displaySysop
-            if self.isNetmail {
-                self.toAddressField.text = entry.address
-            }
+            self?.applySelectedRecipient(name: entry.displaySysop, address: entry.address)
         }))
         let nav = AfterShockNavigationController(rootViewController: picker)
         present(nav, animated: true, completion: nil)
-    }
-
-    @objc private func dismissKeyboard() {
-        view.endEditing(true)
     }
 
     @objc private func cancelTapped() {
         dismiss(animated: true, completion: nil)
     }
 
-    @objc private func keyboardWillShow(_ notification: Notification) {
-        guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-        let bottomInset = max(0, frame.height - view.safeAreaInsets.bottom)
-        bodyTextView.contentInset.bottom = bottomInset
-        bodyTextView.scrollIndicatorInsets.bottom = bottomInset
+    @objc private func keyboardWillChangeFrame(_ notification: Notification) {
+        guard let userInfo = notification.userInfo,
+              let endFrame = userInfo[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
+            return
+        }
+        let keyboardInView = view.convert(endFrame, from: nil)
+        let overlap = max(0, view.bounds.maxY - keyboardInView.minY)
+        let bottomOffset = max(0, overlap - view.safeAreaInsets.bottom)
+        updateEditorBottomOffset(bottomOffset, userInfo: userInfo)
     }
 
     @objc private func keyboardWillHide(_ notification: Notification) {
+        updateEditorBottomOffset(0, userInfo: notification.userInfo)
+    }
+
+    private func updateEditorBottomOffset(_ bottomOffset: CGFloat, userInfo: [AnyHashable: Any]?) {
+        bodyTextViewBottomConstraint?.constant = -(bottomOffset + 10)
         bodyTextView.contentInset.bottom = 0
         bodyTextView.scrollIndicatorInsets.bottom = 0
+
+        let duration = (userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+        let curveRaw = (userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
+        let options = UIView.AnimationOptions(rawValue: curveRaw << 16)
+
+        UIView.animate(withDuration: duration, delay: 0, options: options, animations: {
+            self.view.layoutIfNeeded()
+        }, completion: { _ in
+            if self.bodyTextView.isFirstResponder {
+                self.bodyTextView.scrollRangeToVisible(self.bodyTextView.selectedRange)
+            }
+        })
     }
 
     @objc private func sendTapped() {

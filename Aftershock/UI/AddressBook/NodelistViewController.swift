@@ -442,12 +442,12 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
 
         switch mode {
         case .select(_, let onSelect):
-            // Dismiss search controller cleanly if active before dismissing modal picker
-            if searchController.isActive {
-                searchController.isActive = false
-            }
-            dismiss(animated: true) {
-                onSelect(entry)
+            onSelect(entry)
+            let presenter = navigationController?.presentingViewController ?? presentingViewController
+            if let presenter = presenter {
+                presenter.dismiss(animated: true, completion: nil)
+            } else {
+                dismiss(animated: true, completion: nil)
             }
         case .browse:
             presentBrowseActions(for: entry, at: indexPath)
