@@ -21,6 +21,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.2",
+          "buildVersion": "3",
+          "date": "2026-12-29T13:19:35Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v1.2** (build 3).\n\n- **Tag**: `v1.2`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `1777201`\n\n## What's Changed\n* v1.2: Dark mode, full font scaling, Sent Netmail folder, auto tearline/origin & multi-line templates by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/2\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v1.1...v1.2",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v1.2/Aftershock-1.2-unsigned.ipa",
+          "size": 16748534,
+          "sha256": "d6187899d3961f31fd2e9790b1ba26cebf86d73a7cdb91f85c4d5673b4227689",
+          "minOSVersion": "12.0"
+        },
+        {
           "version": "1.1",
           "buildVersion": "2",
           "date": "2026-12-29T11:49:12Z",
@@ -45,6 +55,16 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "1.2",
+              "buildVersion": "3",
+              "date": "2026-12-29T13:19:35Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v1.2** (build 3).\n\n- **Tag**: `v1.2`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `1777201`\n\n## What's Changed\n* v1.2: Dark mode, full font scaling, Sent Netmail folder, auto tearline/origin & multi-line templates by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/2\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v1.1...v1.2",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v1.2/Aftershock-1.2-unsigned.ipa",
+              "size": 16748534,
+              "sha256": "d6187899d3961f31fd2e9790b1ba26cebf86d73a7cdb91f85c4d5673b4227689",
+              "minOSVersion": "12.0"
+            },
             {
               "version": "1.1",
               "buildVersion": "2",
