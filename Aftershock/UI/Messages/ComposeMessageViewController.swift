@@ -20,6 +20,7 @@ final class ComposeMessageViewController: UIViewController {
     private let subjectField = UITextField()
     private let bodyTextView = UITextView()
     private let addressBookButton = HoloButton(title: NSLocalizedString("Address Book", comment: ""))
+    private let nodelistButton = HoloButton(title: NSLocalizedString("Nodelist", comment: ""))
 
     private var isNetmail: Bool {
         return areaTag.uppercased() == MailStorage.netmailTag
@@ -145,8 +146,13 @@ final class ComposeMessageViewController: UIViewController {
         toRow.addArrangedSubview(addressBookButton)
         stack.addArrangedSubview(toRow)
 
-        // Row 2 (Netmail only): Destination FTN Address
+        // Row 2 (Netmail only): Destination FTN Address + Nodelist lookup button
         if isNetmail {
+            let addrRow = UIStackView()
+            addrRow.axis = .horizontal
+            addrRow.spacing = 8
+            addrRow.alignment = .fill
+
             configureField(
                 toAddressField,
                 placeholder: NSLocalizedString("Destination FTN Address (e.g. 2:292/854)", comment: ""),
@@ -156,7 +162,18 @@ final class ComposeMessageViewController: UIViewController {
             )
             toAddressField.autocapitalizationType = .none
             toAddressField.autocorrectionType = .no
-            stack.addArrangedSubview(toAddressField)
+
+            nodelistButton.titleLabel?.font = UIFont.systemFont(ofSize: buttonFontSize, weight: .regular)
+            nodelistButton.titleLabel?.adjustsFontSizeToFitWidth = true
+            nodelistButton.titleLabel?.minimumScaleFactor = 0.75
+            nodelistButton.contentEdgeInsets = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+            nodelistButton.setContentHuggingPriority(.required, for: .horizontal)
+            nodelistButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+            nodelistButton.addTarget(self, action: #selector(openNodelistTapped), for: .touchUpInside)
+
+            addrRow.addArrangedSubview(toAddressField)
+            addrRow.addArrangedSubview(nodelistButton)
+            stack.addArrangedSubview(addrRow)
         }
 
         // Row 3: Subject
@@ -187,9 +204,15 @@ final class ComposeMessageViewController: UIViewController {
             target: self,
             action: #selector(openAddressBookTapped)
         )
+        let nodelistBarButton = UIBarButtonItem(
+            title: NSLocalizedString("Nodelist", comment: ""),
+            style: .plain,
+            target: self,
+            action: #selector(openNodelistTapped)
+        )
         let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
         let done = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(dismissKeyboard))
-        kbToolbar.items = [abBarButton, flex, done]
+        kbToolbar.items = [abBarButton, nodelistBarButton, flex, done]
         bodyTextView.inputAccessoryView = kbToolbar
         toNameField.inputAccessoryView = kbToolbar
         toAddressField.inputAccessoryView = kbToolbar
@@ -432,6 +455,19 @@ final class ComposeMessageViewController: UIViewController {
             self.toNameField.text = entry.name
             if self.isNetmail {
                 self.toAddressField.text = entry.displayAddress
+            }
+        }))
+        let nav = AfterShockNavigationController(rootViewController: picker)
+        present(nav, animated: true, completion: nil)
+    }
+
+    @objc private func openNodelistTapped() {
+        view.endEditing(true)
+        let picker = NodelistViewController(mode: .select(initialQuery: nil, onSelect: { [weak self] entry in
+            guard let self = self else { return }
+            self.toNameField.text = entry.displaySysop
+            if self.isNetmail {
+                self.toAddressField.text = entry.address
             }
         }))
         let nav = AfterShockNavigationController(rootViewController: picker)

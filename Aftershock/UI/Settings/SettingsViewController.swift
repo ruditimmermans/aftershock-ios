@@ -14,6 +14,7 @@ final class SettingsViewController: UITableViewController {
         case fidoNetwork
         case identity
         case binkdOptions
+        case nodelist
         case composing
         case appearanceAndStorage
         case about
@@ -27,6 +28,8 @@ final class SettingsViewController: UITableViewController {
                 return NSLocalizedString("Personal & Station Settings", comment: "")
             case .binkdOptions:
                 return NSLocalizedString("Binkd / Polling Settings", comment: "")
+            case .nodelist:
+                return NSLocalizedString("Nodelist", comment: "")
             case .composing:
                 return NSLocalizedString("Messages Composing", comment: "")
             case .appearanceAndStorage:
@@ -44,6 +47,8 @@ final class SettingsViewController: UITableViewController {
                 return NSLocalizedString("Enter your FidoNet node/point address (space-separated for AKAs, e.g. 2:292/854.1) and your boss/uplink node number (e.g. 2:292/854). Leave Packet Password empty to reuse the Boss Session Password.", comment: "")
             case .binkdOptions:
                 return NSLocalizedString("CRAM-MD5 encrypts authentication with binkd servers that advertise OPT CRAM-MD5. Enable Scheduled Auto-Poll to automatically poll your boss node at configured daily times.", comment: "")
+            case .nodelist:
+                return NSLocalizedString("Enable FidoNet Nodelist lookup to search nodes and address messages directly from the editor. Updates automatically daily or weekly via nodelist.fidonet.cc/nodelists.", comment: "")
             default:
                 return nil
             }
@@ -66,6 +71,11 @@ final class SettingsViewController: UITableViewController {
         case connectionTimeout
         case autoPollEnabled
         case autoPollTimes
+        case nodelistEnabled
+        case nodelistUpdateFrequency
+        case nodelistURL
+        case nodelistUpdateNow
+        case nodelistBrowse
         case origin
         case tearline
         case codepage
@@ -126,6 +136,23 @@ final class SettingsViewController: UITableViewController {
         tableView.register(SettingsTextFieldCell.self, forCellReuseIdentifier: SettingsTextFieldCell.reuseIdentifier)
         tableView.register(SettingsTextViewCell.self, forCellReuseIdentifier: SettingsTextViewCell.reuseIdentifier)
         tableView.register(SettingsSwitchCell.self, forCellReuseIdentifier: SettingsSwitchCell.reuseIdentifier)
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(nodelistStatusChanged),
+            name: NodelistManager.didUpdateNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(nodelistStatusChanged),
+            name: NodelistManager.stateChangedNotification,
+            object: nil
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -144,11 +171,26 @@ final class SettingsViewController: UITableViewController {
         AfterShockTheme.applyAppearance(mode: draft.appearanceMode)
     }
 
+    private func applyNodelistPreferencesImmediately() {
+        SettingsHelper.persistNodelistPreferences(
+            enabled: draft.nodelistEnabled,
+            frequency: draft.nodelistUpdateFrequency,
+            url: draft.nodelistURL
+        )
+    }
+
+    @objc private func nodelistStatusChanged() {
+        tableView.reloadSections(IndexSet(integer: Section.nodelist.rawValue), with: .none)
+    }
+
     @objc private func saveTapped() {
         view.endEditing(true)
         do {
             let validated = try SettingsHelper.saveSettings(draft)
             AfterShockTheme.applyAppearance(mode: validated.appearanceMode)
+            if validated.nodelistEnabled {
+                NodelistManager.shared.updateIfDue()
+            }
             let nodeStr = validated.primaryAddress?.string4D ?? "-"
             let bossStr = validated.uplinkFtnAddress.string4D
             Logger.instance.log(message: "Settings saved: Node \(nodeStr) -> Boss \(bossStr) (\(validated.uplinkInetAddress):\(validated.uplinkInetPort))")
@@ -197,6 +239,7 @@ final class SettingsViewController: UITableViewController {
             guard let self = self else { return }
             self.draft = SettingsHelper.RawSettings.defaults()
             self.applyAppearancePreferencesImmediately()
+            self.applyNodelistPreferencesImmediately()
             self.tableView.reloadData()
         }))
         present(alert, animated: true, completion: nil)
@@ -220,6 +263,8 @@ final class SettingsViewController: UITableViewController {
             return [.sysopName, .stationName, .location]
         case .binkdOptions:
             return [.useCramMD5, .autoTossAfterPoll, .connectionTimeout, .autoPollEnabled, .autoPollTimes]
+        case .nodelist:
+            return [.nodelistEnabled, .nodelistUpdateFrequency, .nodelistURL, .nodelistUpdateNow, .nodelistBrowse]
         case .composing:
             return [
                 .origin,
@@ -340,6 +385,15 @@ final class SettingsViewController: UITableViewController {
                 autocapitalization: .none,
                 isSecure: false
             )
+        case .nodelistURL:
+            return TextRowConfig(
+                field: field,
+                title: NSLocalizedString("Nodelist URL", comment: ""),
+                placeholder: SettingsHelper.DEFAULT_NODELIST_URL,
+                keyboardType: .URL,
+                autocapitalization: .none,
+                isSecure: false
+            )
         case .origin:
             return TextRowConfig(
                 field: field,
@@ -412,6 +466,7 @@ final class SettingsViewController: UITableViewController {
         case .stationName: return draft.stationName
         case .location: return draft.location
         case .connectionTimeout: return draft.connectionTimeout
+        case .nodelistURL: return draft.nodelistURL
         case .origin: return draft.origin
         case .tearline: return draft.tearline
         case .newMessageHeader: return draft.newMessageHeader
@@ -435,6 +490,7 @@ final class SettingsViewController: UITableViewController {
         case .stationName: draft.stationName = text
         case .location: draft.location = text
         case .connectionTimeout: draft.connectionTimeout = text
+        case .nodelistURL: draft.nodelistURL = text
         case .origin: draft.origin = text
         case .tearline: draft.tearline = text
         case .newMessageHeader: draft.newMessageHeader = text
@@ -554,6 +610,59 @@ final class SettingsViewController: UITableViewController {
                 : ScheduledPollTime.formatList(parsed)
             return cell
 
+        case .nodelistEnabled:
+            let cell = tableView.dequeueReusableCell(withIdentifier: SettingsSwitchCell.reuseIdentifier, for: indexPath) as! SettingsSwitchCell
+            cell.configure(title: NSLocalizedString("Enable Nodelist", comment: ""), isOn: draft.nodelistEnabled) { [weak self] isOn in
+                guard let self = self else { return }
+                self.draft.nodelistEnabled = isOn
+                self.applyNodelistPreferencesImmediately()
+                if isOn && NodelistManager.shared.metadata == nil {
+                    NodelistManager.shared.updateNow(from: self.draft.nodelistURL)
+                }
+            }
+            return cell
+
+        case .nodelistUpdateFrequency:
+            let cell = makeValueCell()
+            cell.textLabel?.text = NSLocalizedString("Update Schedule", comment: "")
+            let match = SettingsHelper.SUPPORTED_NODELIST_FREQUENCIES.first { $0.value == draft.nodelistUpdateFrequency }
+            cell.detailTextLabel?.text = match.map { NSLocalizedString($0.title, comment: "") } ?? NSLocalizedString("Weekly", comment: "")
+            return cell
+
+        case .nodelistUpdateNow:
+            let cell = UITableViewCell(style: .value1, reuseIdentifier: "NodelistUpdateCell")
+            cell.backgroundColor = AfterShockTheme.groupedCellBackground
+            let selectedBg = UIView()
+            selectedBg.backgroundColor = AfterShockTheme.cellSelected
+            cell.selectedBackgroundView = selectedBg
+            cell.textLabel?.text = NSLocalizedString("Update Nodelist Now", comment: "")
+            cell.textLabel?.textColor = AfterShockTheme.accentBlue
+            cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
+            if NodelistManager.shared.isUpdating {
+                cell.detailTextLabel?.text = NSLocalizedString("Updating…", comment: "")
+                cell.accessoryType = .none
+            } else if let meta = NodelistManager.shared.metadata {
+                cell.detailTextLabel?.text = String(
+                    format: NSLocalizedString("%d nodes", comment: ""),
+                    meta.nodeCount
+                )
+                cell.accessoryType = .none
+            } else {
+                cell.detailTextLabel?.text = NSLocalizedString("Not downloaded", comment: "")
+                cell.accessoryType = .none
+            }
+            return cell
+
+        case .nodelistBrowse:
+            let cell = makeValueCell()
+            cell.textLabel?.text = NSLocalizedString("Browse Nodelist", comment: "")
+            if let meta = NodelistManager.shared.metadata {
+                cell.detailTextLabel?.text = meta.filename
+            } else {
+                cell.detailTextLabel?.text = ""
+            }
+            return cell
+
         case .replaceRussianN:
             let cell = tableView.dequeueReusableCell(withIdentifier: SettingsSwitchCell.reuseIdentifier, for: indexPath) as! SettingsSwitchCell
             cell.configure(title: NSLocalizedString("Replace Russian Н with H (CP866)", comment: ""), isOn: draft.replaceRussianN) { [weak self] isOn in
@@ -639,6 +748,54 @@ final class SettingsViewController: UITableViewController {
                 self?.tableView.reloadData()
             }
             navigationController?.pushViewController(editor, animated: true)
+
+        case .nodelistUpdateFrequency:
+            let options = SettingsHelper.SUPPORTED_NODELIST_FREQUENCIES.map { ($0.value, NSLocalizedString($0.title, comment: "")) }
+            let picker = OptionSelectionViewController(
+                title: NSLocalizedString("Update Schedule", comment: ""),
+                options: options,
+                selectedValue: draft.nodelistUpdateFrequency
+            ) { [weak self] selected in
+                guard let self = self else { return }
+                self.draft.nodelistUpdateFrequency = selected
+                self.applyNodelistPreferencesImmediately()
+                self.tableView.reloadData()
+            }
+            navigationController?.pushViewController(picker, animated: true)
+
+        case .nodelistUpdateNow:
+            view.endEditing(true)
+            applyNodelistPreferencesImmediately()
+            NodelistManager.shared.updateNow(from: draft.nodelistURL) { [weak self] result in
+                guard let self = self else { return }
+                self.tableView.reloadSections(IndexSet(integer: Section.nodelist.rawValue), with: .none)
+                switch result {
+                case .success(let meta):
+                    let alert = UIAlertController(
+                        title: NSLocalizedString("Nodelist Updated", comment: ""),
+                        message: String(
+                            format: NSLocalizedString("Loaded %d FidoNet nodes from %@.", comment: ""),
+                            meta.nodeCount,
+                            meta.filename
+                        ),
+                        preferredStyle: .alert
+                    )
+                    alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                    self.present(alert, animated: true, completion: nil)
+                case .failure(let error):
+                    let alert = UIAlertController(
+                        title: NSLocalizedString("Nodelist Update Failed", comment: ""),
+                        message: error.localizedDescription,
+                        preferredStyle: .alert
+                    )
+                    alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                    self.present(alert, animated: true, completion: nil)
+                }
+            }
+
+        case .nodelistBrowse:
+            let nlVC = NodelistViewController(mode: .browse)
+            navigationController?.pushViewController(nlVC, animated: true)
 
         case .codepage:
             let options = SettingsHelper.SUPPORTED_CODEPAGES.map { ($0.value, NSLocalizedString($0.title, comment: "")) }

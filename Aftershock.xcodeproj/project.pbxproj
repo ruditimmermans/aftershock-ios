@@ -49,6 +49,8 @@
 		6FA1002A2B00000100AA0001 /* ScheduledPollTimesViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA100292B00000100AA0001 /* ScheduledPollTimesViewController.swift */; };
 		6FA1002C2B00000100AA0001 /* AfterShockTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA1002B2B00000100AA0001 /* AfterShockTheme.swift */; };
 		6FA1002E2B00000100AA0001 /* AboutViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA1002D2B00000100AA0001 /* AboutViewController.swift */; };
+		6FA100302B00000100AA0001 /* NodelistManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA1002F2B00000100AA0001 /* NodelistManager.swift */; };
+		6FA100322B00000100AA0001 /* NodelistViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA100312B00000100AA0001 /* NodelistViewController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -123,6 +125,8 @@
 		6FA100292B00000100AA0001 /* ScheduledPollTimesViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduledPollTimesViewController.swift; sourceTree = "<group>"; };
 		6FA1002B2B00000100AA0001 /* AfterShockTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AfterShockTheme.swift; sourceTree = "<group>"; };
 		6FA1002D2B00000100AA0001 /* AboutViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutViewController.swift; sourceTree = "<group>"; };
+		6FA1002F2B00000100AA0001 /* NodelistManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodelistManager.swift; sourceTree = "<group>"; };
+		6FA100312B00000100AA0001 /* NodelistViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodelistViewController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -289,6 +293,7 @@
 				6FA1000B2B00000100AA0001 /* PacketProcessor.swift */,
 				6FA1000D2B00000100AA0001 /* PollManager.swift */,
 				6FA100272B00000100AA0001 /* PollScheduler.swift */,
+				6FA1002F2B00000100AA0001 /* NodelistManager.swift */,
 			);
 			path = FidoNet;
 			sourceTree = "<group>";
@@ -344,6 +349,7 @@
 			children = (
 				6FA100232B00000100AA0001 /* AddressBookViewController.swift */,
 				6FA100252B00000100AA0001 /* AddressBookEntryEditorViewController.swift */,
+				6FA100312B00000100AA0001 /* NodelistViewController.swift */,
 			);
 			path = AddressBook;
 			sourceTree = "<group>";
@@ -524,6 +530,8 @@
 				6FA1002A2B00000100AA0001 /* ScheduledPollTimesViewController.swift in Sources */,
 				6FA1002C2B00000100AA0001 /* AfterShockTheme.swift in Sources */,
 				6FA1002E2B00000100AA0001 /* AboutViewController.swift in Sources */,
+				6FA100302B00000100AA0001 /* NodelistManager.swift in Sources */,
+				6FA100322B00000100AA0001 /* NodelistViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

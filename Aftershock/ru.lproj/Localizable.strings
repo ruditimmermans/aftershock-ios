@@ -84,3 +84,36 @@
 "Open GitHub Repository" = "Открыть репозиторий на GitHub";
 "Thanks to Anatoly Vdovichev for initiating the AfterShock repository for iOS. The AfterShock app for iOS has now been updated to a functional version by Rudi Timmermans (2:292/140.0). It remains open-source, and the repository can be found here: https://github.com/ruditimmermans/aftershock-ios" = "Спасибо Anatoly Vdovichev за создание репозитория AfterShock для iOS. Приложение AfterShock для iOS обновлено до функциональной версии Rudi Timmermans (2:292/140.0). Проект остаётся с открытым исходным кодом, репозиторий доступен здесь: https://github.com/ruditimmermans/aftershock-ios";
 "Distributed under the terms of the GNU General Public License v3.0 (GPLv3)." = "Распространяется на условиях лицензии GNU General Public License v3.0 (GPLv3).";
+
+/* Nodelist */
+"Nodelist" = "Нодлист";
+"Enable Nodelist" = "Включить нодлист";
+"Update Schedule" = "Расписание обновлений";
+"Daily" = "Ежедневно";
+"Weekly" = "Еженедельно";
+"Manual" = "Вручную";
+"Nodelist URL" = "URL нодлиста";
+"Update Nodelist Now" = "Обновить нодлист сейчас";
+"Browse Nodelist" = "Просмотр нодлиста";
+"Select from Nodelist" = "Выбрать из нодлиста";
+"Download Nodelist" = "Скачать нодлист";
+"Updating…" = "Обновление…";
+"Updating nodelist…" = "Обновление нодлиста…";
+"Not downloaded" = "Не загружен";
+"%d nodes" = "%d узлов";
+"%@ • %d nodes • Updated %@" = "%@ • %d узлов • Обновлено %@";
+"Search address, sysop, BBS, or city…" = "Поиск по адресу, сисопу, BBS или городу…";
+"No nodelist downloaded yet. Tap Refresh to download." = "Нодлист ещё не загружен. Нажмите «Обновить» для загрузки.";
+"Downloading latest FidoNet nodelist…" = "Загрузка свежего нодлиста FidoNet…";
+"No matching nodes found in the nodelist." = "Подходящие узлы в нодлисте не найдены.";
+"No nodelist downloaded yet.\nDownload the latest FidoNet nodelist from nodelist.fidonet.cc to look up nodes." = "Нодлист ещё не загружен.\nСкачайте актуальный нодлист FidoNet с nodelist.fidonet.cc для поиска узлов.";
+"Nodelist Updated" = "Нодлист обновлён";
+"Loaded %d FidoNet nodes from %@." = "Загружено %d узлов FidoNet из %@.";
+"Nodelist Update Failed" = "Ошибка обновления нодлиста";
+"Save to Address Book" = "Сохранить в адресную книгу";
+"Enable FidoNet Nodelist lookup to search nodes and address messages directly from the editor. Updates automatically daily or weekly via nodelist.fidonet.cc/nodelists." = "Включите поддержку нодлиста FidoNet для поиска узлов и отправки сообщений прямо из редактора. Автоматическое обновление ежедневно или еженедельно с nodelist.fidonet.cc/nodelists.";
+"Invalid nodelist URL (must start with http:// or https://)" = "Неверный URL нодлиста (должен начинаться с http:// или https://)";
+"A nodelist update is already in progress." = "Обновление нодлиста уже выполняется.";
+"Server returned HTTP status %d while downloading the nodelist." = "Сервер вернул код HTTP %d при загрузке нодлиста.";
+"Downloaded nodelist file was empty." = "Загруженный файл нодлиста оказался пустым.";
+"Could not parse any FidoNet nodes from the downloaded file." = "Не удалось прочитать узлы FidoNet из загруженного файла.";

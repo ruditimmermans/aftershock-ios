@@ -58,6 +58,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Reload application settings //
         retrieveSettings()
         AfterShockTheme.applyAppearance(to: window)
+        NodelistManager.shared.updateIfDue()
     }
 
     func applicationWillTerminate(_ application: UIApplication) {

@@ -249,6 +249,7 @@ public final class PollScheduler {
         }
 
         Logger.instance.log(message: "Scheduler: starting scheduled poll (\(timeLabel))")
+        NodelistManager.shared.updateIfDue()
         PollManager.shared.startPoll { [weak self] _ in
             self?.refreshSchedule()
         }
@@ -259,6 +260,7 @@ public final class PollScheduler {
     private func handleBackgroundRefresh(task: BGAppRefreshTask) {
         // Schedule the next occurrence first so recurring daily polls continue even if this run expires.
         scheduleBackgroundRefreshIfNeeded()
+        NodelistManager.shared.updateIfDue()
 
         guard let settings = GlobalSettings.instance.settings, settings.autoPollEnabled else {
             task.setTaskCompleted(success: true)

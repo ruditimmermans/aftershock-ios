@@ -76,12 +76,19 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
                 target: self,
                 action: #selector(cancelPickerTapped)
             )
-            navigationItem.rightBarButtonItem = UIBarButtonItem(
+            let addItem = UIBarButtonItem(
                 image: AfterShockIcons.addIcon(),
                 style: .plain,
                 target: self,
                 action: #selector(addEntryTapped)
             )
+            let nodelistItem = UIBarButtonItem(
+                title: NSLocalizedString("Nodelist", comment: ""),
+                style: .plain,
+                target: self,
+                action: #selector(openNodelistPickerTapped)
+            )
+            navigationItem.rightBarButtonItems = [addItem, nodelistItem]
         } else {
             AfterShockTheme.configureActionBar(
                 for: self,
@@ -196,6 +203,18 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
 
     @objc private func cancelPickerTapped() {
         dismiss(animated: true, completion: nil)
+    }
+
+    @objc private func openNodelistPickerTapped() {
+        guard case .select(let onSelect) = mode else { return }
+        let query = searchController.searchBar.text
+        if searchController.isActive {
+            searchController.isActive = false
+        }
+        let picker = NodelistViewController(mode: .select(initialQuery: query, onSelect: { entry in
+            onSelect(entry.toAddressBookEntry())
+        }))
+        navigationController?.pushViewController(picker, animated: true)
     }
 
     @objc private func addEntryTapped() {

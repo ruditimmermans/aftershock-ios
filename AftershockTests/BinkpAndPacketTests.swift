@@ -763,4 +763,143 @@ class BinkpAndPacketTests: XCTestCase {
         // Truncated/corrupt ZIP data must throw rather than trap
         XCTAssertThrowsError(try ZipBundleExtractor.extract(data: Data([0x50, 0x4B, 0x05, 0x06] + [UInt8](repeating: 0xFF, count: 18))))
     }
+
+    // MARK: - Nodelist Tests
+
+    func testNodelistParserAndLookup() throws {
+        let sampleNodelist = """
+        ;A FidoNet Nodelist for Friday, December 26, 2026 -- Day number 360 : 12345
+        ;S Test header
+        Zone,2,Eur_Zone_2,Antwerp_BE,Ward_Dossche,-Unpublished-,300,CM,IBN
+        Region,29,Region_29_Belgium,Belgium,Region_Coord,-Unpublished-,300,CM
+        Host,292,Belgium_Net,Antwerp_BE,Net_Host,-Unpublished-,300,CM,IBN
+        Hub,100,Antwerp_Hub,Antwerp_BE,Hub_Sysop,-Unpublished-,300,CM,IBN
+        ,140,AfterShock_BBS,Antwerp_BE,Rudi_Timmermans,-Unpublished-,300,CM,IBN:aftershock.example.org
+        ,854,Many-Glacier,Mortsel_BE,Boss_Sysop,-Unpublished-,300,CM,IBN
+        Pvt,900,Private_System,Brussels_BE,Jane_Doe,-Unpublished-,300,MO
+        Down,901,Offline_BBS,Ghent_BE,Old_Sysop,-Unpublished-,300
+        Zone,1,North_America,USA,Zone_1_Coord,-Unpublished-,300,CM,IBN
+        Host,103,Orange_County,California_US,John_Smith,-Unpublished-,300,CM
+        ,705,Pacific_BBS,Irvine_US,Alice_Jones,-Unpublished-,300,CM,IBN
+        \u{1A}
+        """
+
+        let parsed = NodelistParser.parse(text: sampleNodelist)
+        XCTAssertTrue(parsed.headerSummary.contains("Day number 360"))
+        XCTAssertEqual(parsed.entries.count, 11)
+
+        let manager = NodelistManager(storageDirectory: tempRoot.appendingPathComponent("nodelist_test", isDirectory: true), logger: { _ in })
+        let meta = try manager.importRawNodelist(
+            data: Data(sampleNodelist.utf8),
+            filename: "nodelist.360",
+            sourceURL: SettingsHelper.DEFAULT_NODELIST_URL
+        )
+        XCTAssertEqual(meta.nodeCount, 11)
+        XCTAssertEqual(meta.filename, "nodelist.360")
+        XCTAssertEqual(manager.availableZones(), [1, 2])
+
+        // Exact address lookup (both 3D and .0 point form)
+        let rudi = try XCTUnwrap(manager.find(byAddress: "2:292/140.0"))
+        XCTAssertEqual(rudi.address, "2:292/140")
+        XCTAssertEqual(rudi.sysopName, "Rudi Timmermans")
+        XCTAssertEqual(rudi.systemName, "AfterShock BBS")
+        XCTAssertEqual(rudi.location, "Antwerp BE")
+        XCTAssertEqual(rudi.flags, "CM,IBN:aftershock.example.org")
+
+        // AddressBookEntry conversion for composing directly to a node
+        let abEntry = rudi.toAddressBookEntry()
+        XCTAssertEqual(abEntry.name, "Rudi Timmermans")
+        XCTAssertEqual(abEntry.displayAddress, "2:292/140")
+        XCTAssertEqual(abEntry.systemName, "AfterShock BBS")
+
+        // Search by sysop, address, city, and zone filter
+        let byName = manager.search(query: "rudi")
+        XCTAssertEqual(byName.first?.address, "2:292/140")
+
+        let byAddr = manager.search(query: "2:292/854")
+        XCTAssertEqual(byAddr.first?.systemName, "Many-Glacier")
+
+        let zone1Only = manager.search(query: "BBS", zone: 1)
+        XCTAssertEqual(zone1Only.count, 1)
+        XCTAssertEqual(zone1Only.first?.address, "1:103/705")
+
+        // Verify persistence across new NodelistManager instance
+        let reloaded = NodelistManager(storageDirectory: tempRoot.appendingPathComponent("nodelist_test", isDirectory: true), logger: { _ in })
+        XCTAssertEqual(reloaded.metadata?.nodeCount, 11)
+        XCTAssertEqual(reloaded.find(byAddress: "2:292/140")?.sysopName, "Rudi Timmermans")
+
+        // Verify PKZIP-compressed nodelist payload decoding
+        let zipData = ZipBundleExtractor.createStoredZip(entries: [
+            ZipBundleEntry(filename: "nodelist.360", data: Data(sampleNodelist.utf8))
+        ])
+        let decodedZip = try XCTUnwrap(NodelistManager.decodePayload(zipData, suggestedFilename: "nodelist.z60"))
+        XCTAssertEqual(decodedZip.filename, "nodelist.360")
+        XCTAssertEqual(NodelistParser.parse(text: decodedZip.text).entries.count, 11)
+    }
+
+    func testNodelistURLResolutionScheduleAndSettings() throws {
+        // nodelist.fidonet.cc/nodelists resolves to the stable latest endpoint
+        let resolvedDefault = NodelistManager.resolveDownloadURL(from: "https://nodelist.fidonet.cc/nodelists")
+        XCTAssertEqual(resolvedDefault?.absoluteString, "https://nodelist.fidonet.cc/download/latest?domain=fidonet")
+
+        let resolvedDomain = NodelistManager.resolveDownloadURL(from: "https://nodelist.fidonet.cc/nodelists?domain=fsxnet")
+        XCTAssertEqual(resolvedDomain?.absoluteString, "https://nodelist.fidonet.cc/download/latest?domain=fsxnet")
+
+        let customDirect = NodelistManager.resolveDownloadURL(from: "https://example.org/files/nodelist.360")
+        XCTAssertEqual(customDirect?.absoluteString, "https://example.org/files/nodelist.360")
+
+        // HTML index fallback extraction
+        let html = "<html><body><a href=\"/download/nodelist/fidonet/2026/nodelist.360\">Download</a></body></html>"
+        let baseURL = URL(string: "https://nodelist.fidonet.cc/nodelists")!
+        let extracted = NodelistManager.extractNodelistLink(fromHTML: html, baseURL: baseURL)
+        XCTAssertEqual(extracted?.absoluteString, "https://nodelist.fidonet.cc/download/nodelist/fidonet/2026/nodelist.360")
+
+        // Daily / Weekly / Manual update due checks
+        let now = Date()
+        let twoHoursAgo = now.addingTimeInterval(-2 * 3600)
+        let twoDaysAgo = now.addingTimeInterval(-2 * 86400)
+        let eightDaysAgo = now.addingTimeInterval(-8 * 86400)
+
+        XCTAssertTrue(NodelistManager.isUpdateDue(frequency: "daily", lastUpdated: nil, now: now))
+        XCTAssertFalse(NodelistManager.isUpdateDue(frequency: "daily", lastUpdated: twoHoursAgo, now: now))
+        XCTAssertTrue(NodelistManager.isUpdateDue(frequency: "daily", lastUpdated: twoDaysAgo, now: now))
+
+        XCTAssertTrue(NodelistManager.isUpdateDue(frequency: "weekly", lastUpdated: nil, now: now))
+        XCTAssertFalse(NodelistManager.isUpdateDue(frequency: "weekly", lastUpdated: twoDaysAgo, now: now))
+        XCTAssertTrue(NodelistManager.isUpdateDue(frequency: "weekly", lastUpdated: eightDaysAgo, now: now))
+
+        XCTAssertFalse(NodelistManager.isUpdateDue(frequency: "manual", lastUpdated: nil, now: now))
+        XCTAssertFalse(NodelistManager.isUpdateDue(frequency: "manual", lastUpdated: eightDaysAgo, now: now))
+
+        // SettingsHelper persistence & validation
+        let suiteName = "AftershockNodelistSettingsTest_\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        SettingsHelper.persistNodelistPreferences(
+            enabled: true,
+            frequency: "daily",
+            url: "https://nodelist.fidonet.cc/nodelists",
+            to: defaults
+        )
+        let loaded = SettingsHelper.loadRawSettings(from: defaults)
+        XCTAssertTrue(loaded.nodelistEnabled)
+        XCTAssertEqual(loaded.nodelistUpdateFrequency, "daily")
+        XCTAssertEqual(loaded.nodelistURL, "https://nodelist.fidonet.cc/nodelists")
+
+        var invalidRaw = SettingsHelper.RawSettings.defaults()
+        invalidRaw.sysopName = "Rudi"
+        invalidRaw.stationName = "Point"
+        invalidRaw.location = "Belgium"
+        invalidRaw.ftnAddrs = "2:292/140"
+        invalidRaw.uplinkFtnAddr = "2:292/854"
+        invalidRaw.uplinkInetAddr = "binkd.example.org"
+        invalidRaw.nodelistURL = "ftp://invalid.example.org/nodelist"
+        XCTAssertThrowsError(try SettingsHelper.validate(invalidRaw)) { error in
+            XCTAssertEqual(error as? SettingsHelper.SettingsError, .badNodelistURL)
+        }
+    }
 }

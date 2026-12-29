@@ -422,6 +422,60 @@
 			<key>Key</key>
 			<string>maxMessagesNumber</string>
 		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Nodelist</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Enable nodelist</string>
+			<key>Key</key>
+			<string>nodelistEnabled</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Title</key>
+			<string>Nodelist update schedule</string>
+			<key>Key</key>
+			<string>nodelistUpdateFrequency</string>
+			<key>DefaultValue</key>
+			<string>weekly</string>
+			<key>Titles</key>
+			<array>
+				<string>Daily</string>
+				<string>Weekly</string>
+				<string>Manual</string>
+			</array>
+			<key>Values</key>
+			<array>
+				<string>daily</string>
+				<string>weekly</string>
+				<string>manual</string>
+			</array>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSTextFieldSpecifier</string>
+			<key>Title</key>
+			<string>Nodelist URL</string>
+			<key>Key</key>
+			<string>nodelistURL</string>
+			<key>DefaultValue</key>
+			<string>https://nodelist.fidonet.cc/nodelists</string>
+			<key>KeyboardType</key>
+			<string>URL</string>
+			<key>AutocorrectionType</key>
+			<string>No</string>
+			<key>AutocapitalizationType</key>
+			<string>None</string>
+		</dict>
 	</array>
 </dict>
 </plist>

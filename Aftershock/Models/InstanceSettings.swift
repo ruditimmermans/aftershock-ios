@@ -40,6 +40,9 @@ public class InstanceSettings {
     public var useFixedWidthFont = false
     public var appearanceMode = SettingsHelper.DEFAULT_APPEARANCE_MODE
     public var maxMsgNumber = SettingsHelper.DEFAULT_MAX_MESSAGES
+    public var nodelistEnabled = SettingsHelper.DEFAULT_NODELIST_ENABLED
+    public var nodelistUpdateFrequency = SettingsHelper.DEFAULT_NODELIST_UPDATE_FREQUENCY
+    public var nodelistURL = SettingsHelper.DEFAULT_NODELIST_URL
 
     public init() {
     }
@@ -76,6 +79,9 @@ public class InstanceSettings {
         useFixedWidthFont = otherSettings.useFixedWidthFont
         appearanceMode = otherSettings.appearanceMode
         maxMsgNumber = otherSettings.maxMsgNumber
+        nodelistEnabled = otherSettings.nodelistEnabled
+        nodelistUpdateFrequency = otherSettings.nodelistUpdateFrequency
+        nodelistURL = otherSettings.nodelistURL
     }
 
     public var primaryAddress: FTNAddress? {

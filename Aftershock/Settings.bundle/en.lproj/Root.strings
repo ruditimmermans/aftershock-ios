@@ -42,3 +42,10 @@
 "Use fixed-width font" = "Use fixed-width font";
 "Data storage" = "Data storage";
 "Max number of messages for new areas" = "Max number of messages for new areas";
+"Nodelist" = "Nodelist";
+"Enable nodelist" = "Enable nodelist";
+"Nodelist update schedule" = "Nodelist update schedule";
+"Daily" = "Daily";
+"Weekly" = "Weekly";
+"Manual" = "Manual";
+"Nodelist URL" = "Nodelist URL";
