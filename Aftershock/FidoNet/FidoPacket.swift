@@ -665,19 +665,26 @@ public struct FidoPacket {
     }
 
     private static func detectCharset(inRawBody bodyBytes: Data) -> FidoCodepage? {
-        // Scan ASCII kludge lines starting with 0x01 for CHRS: or CHARSET:
+        // Scan kludge lines starting with SOH (0x01) for CHRS: or CHARSET:,
+        // tolerating CR, LF, and CRLF line endings produced by diverse FidoNet tossers.
         var lineStart = bodyBytes.startIndex
         while lineStart < bodyBytes.endIndex {
-            let lineEnd = bodyBytes[lineStart...].firstIndex(of: 0x0D) ?? bodyBytes.endIndex
+            while lineStart < bodyBytes.endIndex && (bodyBytes[lineStart] == 0x0A || bodyBytes[lineStart] == 0x0D) {
+                lineStart = bodyBytes.index(after: lineStart)
+            }
+            guard lineStart < bodyBytes.endIndex else { break }
+
+            let lineEnd = bodyBytes[lineStart...].firstIndex(where: { $0 == 0x0D || $0 == 0x0A }) ?? bodyBytes.endIndex
             if bodyBytes[lineStart] == 0x01 {
-                let kludgeSlice = bodyBytes[bodyBytes.index(after: lineStart)..<lineEnd]
-                if let asciiLine = String(data: Data(kludgeSlice), encoding: .ascii) {
-                    let upper = asciiLine.uppercased()
+                let kludgeStart = bodyBytes.index(after: lineStart)
+                let kludgeSlice = bodyBytes[kludgeStart..<lineEnd]
+                if let kludgeLine = String(data: Data(kludgeSlice), encoding: .isoLatin1) {
+                    let upper = kludgeLine.uppercased()
                     if upper.hasPrefix("CHRS:") {
-                        let val = String(asciiLine.dropFirst(5))
+                        let val = String(kludgeLine.dropFirst(5))
                         if let cp = FidoCodepage.fromCHRS(val) { return cp }
                     } else if upper.hasPrefix("CHARSET:") {
-                        let val = String(asciiLine.dropFirst(8))
+                        let val = String(kludgeLine.dropFirst(8))
                         if let cp = FidoCodepage.fromCHRS(val) { return cp }
                     }
                 }

@@ -900,6 +900,8 @@ private final class SettingsTextFieldCell: UITableViewCell, UITextFieldDelegate 
         textField.borderStyle = .none
         textField.autocorrectionType = .no
         textField.spellCheckingType = .no
+        textField.smartQuotesType = .no
+        textField.smartDashesType = .no
         textField.clearButtonMode = .whileEditing
         textField.returnKeyType = .done
         textField.delegate = self
@@ -1027,6 +1029,8 @@ private final class SettingsTextViewCell: UITableViewCell, UITextViewDelegate {
         textView.layer.cornerRadius = 4.0
         textView.isScrollEnabled = false
         textView.returnKeyType = .default
+        textView.smartQuotesType = .no
+        textView.smartDashesType = .no
         textView.textContainerInset = UIEdgeInsets(top: 6, left: 4, bottom: 6, right: 4)
         textView.delegate = self
         textView.translatesAutoresizingMaskIntoConstraints = false

@@ -158,6 +158,15 @@
   ],
   "news": [
     {
+      "title": "AfterShock iOS 1.6 Released",
+      "identifier": "aftershock-ios-1.6",
+      "caption": "Fixes garbled characters in Echomail and Netmail when typing or pasting text: disables iOS smart quotes/dashes, normalizes pasted typographic punctuation and special spaces to clean FidoNet text, adds graceful single-byte codepage fallbacks, and improves CRLF CHRS charset detection.",
+      "date": "2026-12-29T17:44:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
+    {
       "title": "AfterShock iOS 1.5 Released",
       "identifier": "aftershock-ios-1.5",
       "caption": "Faster app responsiveness with storage and nodelist caching, smoother scrolling, and %fromfirst placeholder support in message and reply headers to greet recipients by first name.",

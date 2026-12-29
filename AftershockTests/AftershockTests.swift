@@ -32,7 +32,7 @@ class AftershockTests: XCTestCase {
     }
 
     func testAboutViewControllerAndVersion() {
-        XCTAssertEqual(AboutViewController.appVersionString, "1.5")
+        XCTAssertEqual(AboutViewController.appVersionString, "1.6")
         XCTAssertEqual(AboutViewController.appDisplayName, "AfterShock IOS")
         XCTAssertEqual(
             AboutViewController.repositoryURLString,
@@ -206,6 +206,44 @@ class AftershockTests: XCTestCase {
         replyVC.loadViewIfNeeded()
         XCTAssertEqual(replyVC.currentToName, "Rudi Timmermans")
         XCTAssertTrue(replyVC.currentBodyText.hasPrefix("Hello Rudi!\nOn 29 Dec 26  15:00:00, Rudi Timmermans wrote:"))
+    }
+
+    func testComposeDisablesSmartPunctuationAndNormalizesPastedText() {
+        let defaults = UserDefaults.standard
+        let previousNewHeader = defaults.object(forKey: SettingsHelper.Keys.newMessageHeader)
+        let previousSettings = GlobalSettings.instance.settings
+        defer {
+            if let previousNewHeader = previousNewHeader {
+                defaults.set(previousNewHeader, forKey: SettingsHelper.Keys.newMessageHeader)
+            } else {
+                defaults.removeObject(forKey: SettingsHelper.Keys.newMessageHeader)
+            }
+            GlobalSettings.instance.settings = previousSettings
+        }
+
+        GlobalSettings.instance.settings = nil
+        defaults.removeObject(forKey: SettingsHelper.Keys.newMessageHeader)
+
+        let composeVC = ComposeMessageViewController(areaTag: "FIDOTEST", replyTo: nil)
+        composeVC.loadViewIfNeeded()
+
+        XCTAssertTrue(composeVC.hasSmartPunctuationDisabled)
+
+        let pastedSubject = "AfterShock\u{2019}s \u{2014} Update\u{2026}"
+        composeVC.applySubjectInput(pastedSubject, in: NSRange(location: 0, length: 0))
+        XCTAssertEqual(composeVC.currentSubject, "AfterShock's -- Update...")
+
+        let pastedBody = "I\u{2019}ve discussed this \u{2014} using the iOS \u{201C}Shortcuts\u{201D} app, that\u{2019}s what I do\u{2026}\u{00A0}It\u{2019}s smooth\u{200B}!\n"
+        composeVC.applyBodyInput(pastedBody, in: NSRange(location: 0, length: 0))
+
+        XCTAssertTrue(composeVC.currentBodyText.hasPrefix("I've discussed this -- using the iOS \"Shortcuts\" app, that's what I do... It's smooth!\n"))
+        XCTAssertFalse(composeVC.currentBodyText.contains("\u{2019}"))
+        XCTAssertFalse(composeVC.currentBodyText.contains("\u{201C}"))
+        XCTAssertFalse(composeVC.currentBodyText.contains("\u{201D}"))
+        XCTAssertFalse(composeVC.currentBodyText.contains("\u{2014}"))
+        XCTAssertFalse(composeVC.currentBodyText.contains("\u{2026}"))
+        XCTAssertFalse(composeVC.currentBodyText.contains("\u{00A0}"))
+        XCTAssertFalse(composeVC.currentBodyText.contains("\u{200B}"))
     }
 
 }

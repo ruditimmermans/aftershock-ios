@@ -119,6 +119,95 @@ class BinkpAndPacketTests: XCTestCase {
         XCTAssertEqual(FidoCodepage.fromCHRS("LATIN-1 2"), .latin1)
     }
 
+    func testTypographicNormalizationCodepageFallbacksAndCRLFDetection() throws {
+        // Smart quotes, dashes, ellipsis, NBSP, zero-width space, soft hyphen, line separator, and NFD accents
+        let pasted = "I\u{2019}ve discussed this \u{2014} if I\u{2019}m not mistaken\u{2026} It\u{2019}s \u{201C}Shortcuts\u{201D}\u{00A0}that\u{2019}s\u{200B} smooth\u{00AD}!\u{2028}Belgie\u{0308}, cafe\u{0301}, \u{2013} Привет!"
+        let normalized = FidoCodepage.normalizeForFidoNet(pasted)
+        XCTAssertEqual(
+            normalized,
+            "I've discussed this -- if I'm not mistaken... It's \"Shortcuts\" that's smooth!\nBelgië, café, - Привет!"
+        )
+
+        // Single-byte CP437 encoding must preserve native accents and gracefully fall back unmapped punctuation
+        let cp437Encoded = FidoCodepage.cp437.encode("I\u{2019}ve got \u{20AC}5 at cafe\u{0301} \u{2014} \u{201C}Belgie\u{0308}\u{201D}\u{2026}")
+        XCTAssertEqual(
+            FidoCodepage.cp437.decode(cp437Encoded),
+            "I've got EUR5 at café -- \"België\"..."
+        )
+
+        // Outbound Echomail packing with both UTF-8 and CP437 settings must never emit UTF-8 curly apostrophe bytes (E2 80 99)
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let processor = PacketProcessor(storage: storage, logger: { _ in })
+
+        for configuredCodepage in ["UTF-8", "CP437"] {
+            let settings = InstanceSettings()
+            settings.sysopName = "Rudi Timmermans"
+            settings.stationName = "AfterShock Point"
+            settings.location = "Belgium"
+            settings.origin = "Rudi\u{2019}s Point"
+            settings.tearline = "AfterShock\u{2019}s iOS"
+            settings.ftnAddresses = [try FTNAddress(address: "2:292/854.1")]
+            settings.uplinkFtnAddress = try FTNAddress(address: "2:292/854")
+            settings.uplinkInetAddress = "boss.example.org"
+            settings.uplinkInetPort = 24554
+            settings.codepage = configuredCodepage
+
+            let rawBody = "I\u{2019}ve discussed this. If I\u{2019}m not mistaken, it\u{2019}s all come together \u{2014} that\u{2019}s great!"
+            let packed = try processor.composeAndPackMessage(
+                areaTag: "FIDOTEST",
+                toName: "All",
+                destAddress: nil,
+                subject: "AfterShock\u{2019}s Update",
+                body: rawBody,
+                settings: settings
+            )
+
+            let expectedBodyText = "I've discussed this. If I'm not mistaken, it's all come together -- that's great!"
+            XCTAssertTrue(packed.storedMessage.body.contains(expectedBodyText))
+            XCTAssertEqual(packed.storedMessage.subject, "AfterShock's Update")
+
+            let rawPkt = try Data(contentsOf: packed.packetURL)
+            // Must not contain the UTF-8 sequence for U+2019 (0xE2 0x80 0x99) that CP437 readers mangle as ΓÇÖ / CÇÖ
+            let curlyQuoteUTF8 = Data([0xE2, 0x80, 0x99])
+            XCTAssertNil(rawPkt.range(of: curlyQuoteUTF8))
+
+            // Even if a legacy CP437 reader parses the packet ignoring CHRS: UTF-8 4, the ASCII text stays clean
+            let parsed = try FidoPacket.parse(data: rawPkt, defaultCodepage: .cp437)
+            XCTAssertEqual(parsed.messages.count, 1)
+            XCTAssertEqual(parsed.messages[0].subject, "AfterShock's Update")
+            XCTAssertTrue(parsed.messages[0].body.contains(expectedBodyText))
+            XCTAssertEqual(parsed.messages[0].tearline, "--- AfterShock's iOS")
+            XCTAssertEqual(parsed.messages[0].originLine, " * Origin: Rudi's Point (2:292/854.1)")
+        }
+
+        // Inbound packets with CRLF kludge line endings must still detect CHRS: UTF-8 4
+        let orig = try FTNAddress(address: "2:292/854")
+        let dest = try FTNAddress(address: "2:292/854.1")
+        let utf8Msg = FidoPackedMessage(
+            origAddress: orig,
+            destAddress: dest,
+            toName: "All",
+            fromName: "Remote Sysop",
+            subject: "CRLF UTF-8",
+            areaTag: "FIDOTEST",
+            body: "Belgi\u{00EB} \u{2019} café",
+            msgId: "2:292/854 99887766",
+            charset: .utf8
+        )
+        let crPacket = FidoPacket(header: FidoPacketHeader(origAddress: orig, destAddress: dest), messages: [utf8Msg]).serialize(codepage: .utf8)
+        // Rewrite body CR (0x0D) delimiters into CRLF (0x0D 0x0A) after the 58-byte packet header and 34-byte message header
+        var crlfPacket = Data(crPacket.prefix(58 + 34))
+        for byte in crPacket.dropFirst(58 + 34) {
+            crlfPacket.append(byte)
+            if byte == 0x0D {
+                crlfPacket.append(0x0A)
+            }
+        }
+        let parsedCRLF = try FidoPacket.parse(data: crlfPacket, defaultCodepage: .cp437)
+        XCTAssertEqual(parsedCRLF.messages.first?.charset, .utf8)
+        XCTAssertTrue(parsedCRLF.messages.first?.body.contains("België ’ café") == true)
+    }
+
     // MARK: - FidoPacket Type 2+ Round-Trip Tests
 
     func testType2PlusPacketSerializeAndParseRoundTrip() throws {

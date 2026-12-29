@@ -8,7 +8,7 @@
 
 import UIKit
 
-final class ComposeMessageViewController: UIViewController, UITextFieldDelegate {
+final class ComposeMessageViewController: UIViewController, UITextFieldDelegate, UITextViewDelegate {
 
     private let areaTag: String
     private let replyTo: StoredMessage?
@@ -140,6 +140,10 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate 
         return toAddressField.text ?? ""
     }
 
+    var currentSubject: String {
+        return subjectField.text ?? ""
+    }
+
     var currentBodyText: String {
         return bodyTextView.text ?? ""
     }
@@ -149,6 +153,40 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate 
             || toNameField.inputAccessoryView != nil
             || toAddressField.inputAccessoryView != nil
             || subjectField.inputAccessoryView != nil
+    }
+
+    var hasSmartPunctuationDisabled: Bool {
+        return bodyTextView.smartQuotesType == .no
+            && bodyTextView.smartDashesType == .no
+            && subjectField.smartQuotesType == .no
+            && subjectField.smartDashesType == .no
+            && toNameField.smartQuotesType == .no
+            && toNameField.smartDashesType == .no
+    }
+
+    func applyBodyInput(_ text: String, in range: NSRange) {
+        if self.textView(bodyTextView, shouldChangeTextIn: range, replacementText: text) {
+            let current = (bodyTextView.text ?? "") as NSString
+            let safeLocation = max(0, min(range.location, current.length))
+            let safeLength = max(0, min(range.length, current.length - safeLocation))
+            bodyTextView.text = current.replacingCharacters(
+                in: NSRange(location: safeLocation, length: safeLength),
+                with: text
+            )
+            self.textViewDidChange(bodyTextView)
+        }
+    }
+
+    func applySubjectInput(_ text: String, in range: NSRange) {
+        if self.textField(subjectField, shouldChangeCharactersIn: range, replacementString: text) {
+            let current = (subjectField.text ?? "") as NSString
+            let safeLocation = max(0, min(range.location, current.length))
+            let safeLength = max(0, min(range.length, current.length - safeLocation))
+            subjectField.text = current.replacingCharacters(
+                in: NSRange(location: safeLocation, length: safeLength),
+                with: text
+            )
+        }
     }
 
     init(
@@ -327,6 +365,9 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate 
         bodyTextView.textContainerInset = UIEdgeInsets(top: 8, left: 6, bottom: 8, right: 6)
         bodyTextView.alwaysBounceVertical = true
         bodyTextView.keyboardDismissMode = .interactive
+        bodyTextView.smartQuotesType = .no
+        bodyTextView.smartDashesType = .no
+        bodyTextView.delegate = self
         bodyTextView.translatesAutoresizingMaskIntoConstraints = false
 
         view.addSubview(stack)
@@ -360,6 +401,8 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate 
             attributes: [.foregroundColor: AfterShockTheme.secondaryText, .font: font]
         )
         field.keyboardType = keyboard
+        field.smartQuotesType = .no
+        field.smartDashesType = .no
         field.borderStyle = .none
         field.backgroundColor = AfterShockTheme.fieldBackground
         field.textColor = AfterShockTheme.primaryText
@@ -379,12 +422,12 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate 
 
         let uplinkAddr = settings?.uplinkFtnAddress.string4D
             ?? (raw?.uplinkFtnAddr.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
-        let newMessageHeader = settings?.newMessageHeader ?? (raw?.newMessageHeader ?? "")
-        let replyHeader = settings?.replyHeader ?? (raw?.replyHeader ?? "")
-        let signature = settings?.signature ?? (raw?.signature ?? "")
-        let tearlineSetting = settings?.tearline ?? (raw?.tearline ?? "")
-        let originSetting = settings?.origin ?? (raw?.origin ?? "")
-        let stationName = settings?.stationName ?? (raw?.stationName ?? "")
+        let newMessageHeader = FidoCodepage.normalizeForFidoNet(settings?.newMessageHeader ?? (raw?.newMessageHeader ?? ""))
+        let replyHeader = FidoCodepage.normalizeForFidoNet(settings?.replyHeader ?? (raw?.replyHeader ?? ""))
+        let signature = FidoCodepage.normalizeForFidoNet(settings?.signature ?? (raw?.signature ?? ""))
+        let tearlineSetting = FidoCodepage.normalizeForFidoNet(settings?.tearline ?? (raw?.tearline ?? ""))
+        let originSetting = FidoCodepage.normalizeForFidoNet(settings?.origin ?? (raw?.origin ?? ""))
+        let stationName = FidoCodepage.normalizeForFidoNet(settings?.stationName ?? (raw?.stationName ?? ""))
 
         var primaryAddr = settings?.primaryAddress
         if primaryAddr == nil, let rawAddrs = raw?.ftnAddrs {
@@ -616,6 +659,37 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate 
 
     // MARK: - UITextFieldDelegate
 
+    func textField(
+        _ textField: UITextField,
+        shouldChangeCharactersIn range: NSRange,
+        replacementString string: String
+    ) -> Bool {
+        guard textField.markedTextRange == nil, !string.isEmpty else {
+            return true
+        }
+        let normalized = FidoCodepage.normalizeForFidoNet(string)
+        guard normalized != string else {
+            return true
+        }
+        if let start = textField.position(from: textField.beginningOfDocument, offset: range.location),
+           let end = textField.position(from: start, offset: range.length),
+           let textRange = textField.textRange(from: start, to: end) {
+            textField.replace(textRange, withText: normalized)
+        } else {
+            let current = (textField.text ?? "") as NSString
+            let safeLocation = max(0, min(range.location, current.length))
+            let safeLength = max(0, min(range.length, current.length - safeLocation))
+            textField.text = current.replacingCharacters(
+                in: NSRange(location: safeLocation, length: safeLength),
+                with: normalized
+            )
+        }
+        if textField === toNameField {
+            updateNewMessageHeader(for: textField.text ?? "")
+        }
+        return false
+    }
+
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         if textField === toNameField {
             if isNetmail {
@@ -631,6 +705,55 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate 
             textField.resignFirstResponder()
         }
         return true
+    }
+
+    // MARK: - UITextViewDelegate
+
+    func textView(
+        _ textView: UITextView,
+        shouldChangeTextIn range: NSRange,
+        replacementText text: String
+    ) -> Bool {
+        guard textView.markedTextRange == nil, !text.isEmpty else {
+            return true
+        }
+        let normalized = FidoCodepage.normalizeForFidoNet(text)
+        guard normalized != text else {
+            return true
+        }
+        if let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+           let end = textView.position(from: start, offset: range.length),
+           let textRange = textView.textRange(from: start, to: end) {
+            textView.replace(textRange, withText: normalized)
+        } else {
+            let current = (textView.text ?? "") as NSString
+            let safeLocation = max(0, min(range.location, current.length))
+            let safeLength = max(0, min(range.length, current.length - safeLocation))
+            let updated = current.replacingCharacters(
+                in: NSRange(location: safeLocation, length: safeLength),
+                with: normalized
+            )
+            textView.text = updated
+            let newCursor = min(safeLocation + (normalized as NSString).length, (updated as NSString).length)
+            textView.selectedRange = NSRange(location: newCursor, length: 0)
+        }
+        return false
+    }
+
+    func textViewDidChange(_ textView: UITextView) {
+        guard textView.markedTextRange == nil else { return }
+        let current = textView.text ?? ""
+        let normalized = FidoCodepage.normalizeForFidoNet(current)
+        guard normalized != current else { return }
+
+        let oldRange = textView.selectedRange
+        let nsCurrent = current as NSString
+        let prefixLen = max(0, min(oldRange.location, nsCurrent.length))
+        let normalizedPrefixLen = (FidoCodepage.normalizeForFidoNet(nsCurrent.substring(to: prefixLen)) as NSString).length
+        let maxLen = (normalized as NSString).length
+
+        textView.text = normalized
+        textView.selectedRange = NSRange(location: min(normalizedPrefixLen, maxLen), length: 0)
     }
 
     // MARK: - Actions

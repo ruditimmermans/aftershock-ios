@@ -282,7 +282,7 @@ public class PacketProcessor {
     /// Formats the FidoNet tearline (`--- ...`) from settings (falling back to AfterShock/iOS version).
     public static func formattedTearline(
         tearlineSetting: String?,
-        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5"
+        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6"
     ) -> String {
         let trimmed = (tearlineSetting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -345,7 +345,7 @@ public class PacketProcessor {
         let serialHex = PacketProcessor.nextMsgIdSerialHex()
         let msgId = "\(origAddress.string4D) \(serialHex)"
 
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6"
         let pidKludge = "PID: AfterShock/iOS \(version)"
         let tzutcKludge = "TZUTC: \(FidoPacket.formatTZUTC())"
 
@@ -367,12 +367,20 @@ public class PacketProcessor {
         kludges.append(pidKludge)
         kludges.append(tzutcKludge)
 
-        let formattedTearline = PacketProcessor.formattedTearline(tearlineSetting: settings.tearline, version: version)
-        let formattedOrigin = PacketProcessor.formattedOriginLine(
-            originSetting: settings.origin,
-            stationName: settings.stationName,
-            address: origAddress
+        let formattedTearline = FidoCodepage.normalizeForFidoNet(
+            PacketProcessor.formattedTearline(tearlineSetting: settings.tearline, version: version)
         )
+        let formattedOrigin = FidoCodepage.normalizeForFidoNet(
+            PacketProcessor.formattedOriginLine(
+                originSetting: settings.origin,
+                stationName: settings.stationName,
+                address: origAddress
+            )
+        )
+        let cleanToName = FidoCodepage.normalizeForFidoNet(toName)
+        let cleanFromName = FidoCodepage.normalizeForFidoNet(settings.sysopName)
+        let cleanSubject = FidoCodepage.normalizeForFidoNet(subject)
+        let cleanBody = FidoCodepage.normalizeForFidoNet(body)
 
         var attrs: FidoMessageAttributes = [.local]
         if isNetmail {
@@ -386,11 +394,11 @@ public class PacketProcessor {
             cost: 0,
             dateString: FidoPacket.formatFTS1Date(now),
             date: now,
-            toName: toName,
-            fromName: settings.sysopName,
-            subject: subject,
+            toName: cleanToName,
+            fromName: cleanFromName,
+            subject: cleanSubject,
             areaTag: isNetmail ? nil : normalizedArea,
-            body: body,
+            body: cleanBody,
             kludges: kludges,
             msgId: msgId,
             replyId: replyToMsgId,
@@ -411,7 +419,7 @@ public class PacketProcessor {
         let pktFilename = "\(serialHex).pkt"
         let packetURL = try storage.writeOutboundFile(data: packetData, filename: pktFilename)
 
-        let normalizedDisplayBody = body
+        let normalizedDisplayBody = cleanBody
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
         let bodyLines = normalizedDisplayBody.components(separatedBy: "\n")
@@ -432,11 +440,11 @@ public class PacketProcessor {
         let targetStorageArea = isNetmail ? MailStorage.sentNetmailTag : normalizedArea
         let stored = StoredMessage(
             areaTag: targetStorageArea,
-            fromName: settings.sysopName,
-            toName: toName,
+            fromName: cleanFromName,
+            toName: cleanToName,
             fromAddress: origAddress.string4D,
             toAddress: effectiveDest.string4D,
-            subject: subject,
+            subject: cleanSubject,
             date: now,
             dateString: packedMsg.dateString,
             body: displayBody,
