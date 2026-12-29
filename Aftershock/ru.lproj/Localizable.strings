@@ -76,3 +76,11 @@
 "System Default" = "Системное";
 "Light" = "Светлая";
 "Dark" = "Тёмная";
+
+/* About Screen */
+"About" = "О программе";
+"About AfterShock" = "Об AfterShock";
+"Version %@" = "Версия %@";
+"Open GitHub Repository" = "Открыть репозиторий на GitHub";
+"Thanks to Anatoly Vdovichev for initiating the AfterShock repository for iOS. The AfterShock app for iOS has now been updated to a functional version by Rudi Timmermans (2:292/140.0). It remains open-source, and the repository can be found here: https://github.com/ruditimmermans/aftershock-ios" = "Спасибо Anatoly Vdovichev за создание репозитория AfterShock для iOS. Приложение AfterShock для iOS обновлено до функциональной версии Rudi Timmermans (2:292/140.0). Проект остаётся с открытым исходным кодом, репозиторий доступен здесь: https://github.com/ruditimmermans/aftershock-ios";
+"Distributed under the terms of the GNU General Public License v3.0 (GPLv3)." = "Распространяется на условиях лицензии GNU General Public License v3.0 (GPLv3).";

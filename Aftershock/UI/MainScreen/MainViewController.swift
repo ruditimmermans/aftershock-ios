@@ -203,6 +203,11 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
         navigationController?.pushViewController(settingsVC, animated: true)
     }
 
+    @objc private func aboutTapped() {
+        let aboutVC = AboutViewController()
+        navigationController?.pushViewController(aboutVC, animated: true)
+    }
+
     @objc private func overflowMenuTapped() {
         let sheet = UIAlertController(
             title: nil,
@@ -224,6 +229,9 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
         }))
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Settings", comment: ""), style: .default, handler: { [weak self] _ in
             self?.settingsTapped()
+        }))
+        sheet.addAction(UIAlertAction(title: NSLocalizedString("About", comment: ""), style: .default, handler: { [weak self] _ in
+            self?.aboutTapped()
         }))
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
