@@ -126,30 +126,44 @@ final class ScheduledPollTimesViewController: UITableViewController {
 
         switch sec {
         case .times:
-            let cell = UITableViewCell(style: .default, reuseIdentifier: "TimeCell")
-            cell.backgroundColor = AfterShockTheme.groupedCellBackground
-            let selectedBg = UIView()
-            selectedBg.backgroundColor = AfterShockTheme.cellSelected
-            cell.selectedBackgroundView = selectedBg
+            let cell: UITableViewCell
+            if let dequeued = tableView.dequeueReusableCell(withIdentifier: "TimeCell") {
+                cell = dequeued
+            } else {
+                cell = UITableViewCell(style: .default, reuseIdentifier: "TimeCell")
+                cell.backgroundColor = AfterShockTheme.groupedCellBackground
+                let selectedBg = UIView()
+                selectedBg.backgroundColor = AfterShockTheme.cellSelected
+                cell.selectedBackgroundView = selectedBg
+            }
             if times.isEmpty {
                 cell.textLabel?.text = NSLocalizedString("No poll times configured", comment: "")
                 cell.textLabel?.textColor = AfterShockTheme.secondaryText
+                cell.textLabel?.font = UIFont.systemFont(ofSize: 16)
+                cell.accessoryType = .none
                 cell.selectionStyle = .none
             } else {
                 cell.textLabel?.text = times[indexPath.row].formatted
                 cell.textLabel?.textColor = AfterShockTheme.primaryText
                 cell.textLabel?.font = UIFont.monospacedDigitSystemFont(ofSize: 18, weight: .medium)
                 cell.accessoryType = .disclosureIndicator
+                cell.selectionStyle = .default
             }
             return cell
 
         case .presets:
-            let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "PresetCell")
-            cell.backgroundColor = AfterShockTheme.groupedCellBackground
-            let selectedBg = UIView()
-            selectedBg.backgroundColor = AfterShockTheme.cellSelected
-            cell.selectedBackgroundView = selectedBg
-            cell.textLabel?.textColor = AfterShockTheme.primaryText
+            let cell: UITableViewCell
+            if let dequeued = tableView.dequeueReusableCell(withIdentifier: "PresetCell") {
+                cell = dequeued
+            } else {
+                cell = UITableViewCell(style: .subtitle, reuseIdentifier: "PresetCell")
+                cell.backgroundColor = AfterShockTheme.groupedCellBackground
+                let selectedBg = UIView()
+                selectedBg.backgroundColor = AfterShockTheme.cellSelected
+                cell.selectedBackgroundView = selectedBg
+                cell.textLabel?.textColor = AfterShockTheme.primaryText
+                cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
+            }
             switch indexPath.row {
             case 0:
                 cell.textLabel?.text = NSLocalizedString("Morning & Evening", comment: "")
@@ -161,7 +175,6 @@ final class ScheduledPollTimesViewController: UITableViewController {
                 cell.textLabel?.text = NSLocalizedString("Every 4 Hours", comment: "")
                 cell.detailTextLabel?.text = "00:00, 04:00, 08:00, 12:00, 16:00, 20:00"
             }
-            cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
             return cell
         }
     }

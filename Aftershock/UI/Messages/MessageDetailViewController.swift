@@ -534,7 +534,7 @@ private final class MessageReaderPageViewController: UIViewController {
         textView.textColor = AfterShockTheme.primaryText
         textView.isEditable = false
         textView.isSelectable = true
-        textView.dataDetectorTypes = [.link]
+        textView.dataDetectorTypes = []
         textView.textContainerInset = UIEdgeInsets(top: 6, left: 6, bottom: 16, right: 6)
         textView.translatesAutoresizingMaskIntoConstraints = false
 
@@ -637,45 +637,83 @@ private final class MessageReaderPageViewController: UIViewController {
 
     private func renderBody() {
         let bodyFont = AfterShockTheme.messageFont()
-        let attributed = NSMutableAttributedString()
-
-        if showKludges && !message.kludges.isEmpty {
-            let kludgeAttrs: [NSAttributedString.Key: Any] = [
-                .font: bodyFont,
-                .foregroundColor: AfterShockTheme.secondaryText
-            ]
-            for k in message.kludges {
-                attributed.append(NSAttributedString(string: "@\(k)\n", attributes: kludgeAttrs))
-            }
-            attributed.append(NSAttributedString(string: "\n", attributes: kludgeAttrs))
-        }
+        let primaryColor = AfterShockTheme.primaryText
+        let quoteColor = AfterShockTheme.quoteText
 
         let displayBody = (isNetmailFolder && !message.isOutbound)
             ? PacketProcessor.stripParenthesizedNumbersInBody(message.body)
             : message.body
-        let lines = displayBody.components(separatedBy: "\n")
-        for (idx, line) in lines.enumerated() {
-            let suffix = idx == lines.count - 1 ? "" : "\n"
-            let color: UIColor
-            if isQuoteLine(line) {
-                color = AfterShockTheme.quoteText
-            } else {
-                color = AfterShockTheme.primaryText
+
+        var kludgePrefix = ""
+        if showKludges && !message.kludges.isEmpty {
+            var parts: [String] = []
+            parts.reserveCapacity(message.kludges.count)
+            for k in message.kludges {
+                parts.append("@\(k)")
             }
-            attributed.append(NSAttributedString(
-                string: line + suffix,
-                attributes: [.font: bodyFont, .foregroundColor: color]
-            ))
+            kludgePrefix = parts.joined(separator: "\n") + "\n\n"
         }
 
+        let fullText = kludgePrefix.isEmpty ? displayBody : (kludgePrefix + displayBody)
+        let attributed = NSMutableAttributedString(
+            string: fullText,
+            attributes: [.font: bodyFont, .foregroundColor: primaryColor]
+        )
+
+        let kludgeUTF16Len = (kludgePrefix as NSString).length
+        if kludgeUTF16Len > 0 {
+            attributed.addAttribute(
+                .foregroundColor,
+                value: AfterShockTheme.secondaryText,
+                range: NSRange(location: 0, length: kludgeUTF16Len)
+            )
+        }
+
+        // Highlight quoted lines in-place without allocating a separate NSAttributedString per line
+        var lineStart = displayBody.startIndex
+        var utf16Offset = kludgeUTF16Len
+        while lineStart < displayBody.endIndex {
+            let lineEnd = displayBody[lineStart...].firstIndex(of: "\n") ?? displayBody.endIndex
+            let lineSlice = displayBody[lineStart..<lineEnd]
+            let lineUTF16Len = lineSlice.utf16.count
+            if isQuoteLine(lineSlice) && lineUTF16Len > 0 {
+                attributed.addAttribute(
+                    .foregroundColor,
+                    value: quoteColor,
+                    range: NSRange(location: utf16Offset, length: lineUTF16Len)
+                )
+            }
+            utf16Offset += lineUTF16Len
+            if lineEnd < displayBody.endIndex {
+                utf16Offset += 1 // '\n'
+                lineStart = displayBody.index(after: lineEnd)
+            } else {
+                break
+            }
+        }
+
+        // Only run UIKit's synchronous NSDataDetector when the message text likely contains a link
+        let needsLinkDetection = fullText.contains("://")
+            || fullText.range(of: "www.", options: .caseInsensitive) != nil
+            || fullText.range(of: "mailto:", options: .caseInsensitive) != nil
+        textView.dataDetectorTypes = needsLinkDetection ? [.link] : []
         textView.attributedText = attributed
         textView.setContentOffset(.zero, animated: false)
     }
 
-    private func isQuoteLine(_ line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard let gtIndex = trimmed.firstIndex(of: ">") else { return false }
-        let prefixLen = trimmed.distance(from: trimmed.startIndex, to: gtIndex)
-        return prefixLen <= 5
+    private func isQuoteLine(_ line: Substring) -> Bool {
+        var idx = line.startIndex
+        while idx < line.endIndex && (line[idx] == " " || line[idx] == "\t") {
+            idx = line.index(after: idx)
+        }
+        var count = 0
+        while idx < line.endIndex && count <= 5 {
+            if line[idx] == ">" {
+                return true
+            }
+            idx = line.index(after: idx)
+            count += 1
+        }
+        return false
     }
 }

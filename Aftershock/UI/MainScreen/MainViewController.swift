@@ -18,6 +18,7 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
     let logger: Logger = Logger.instance
 
     private var displayedLines: [String] = []
+    private var cachedFontSize: CGFloat = AfterShockTheme.configuredFontSize
     private let mailButton = HoloButton(title: NSLocalizedString("Netmail", comment: ""))
     private let echoesButton = HoloButton(title: NSLocalizedString("Echoes", comment: ""))
     private let console = UITableView(frame: .zero, style: .plain)
@@ -30,9 +31,6 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
 
         setupActionBar()
         setupLayout()
-        reloadConsole(animated: false)
-        updateUnreadBadges()
-        updatePollControls()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -63,7 +61,7 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
             object: nil
         )
 
-        reloadConsole(animated: false)
+        reloadConsole(animated: false, forceReload: false)
         updateUnreadBadges()
         updatePollControls()
     }
@@ -148,8 +146,12 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
 
     private func updateUnreadBadges() {
         let counts = MailStorage.shared.totalUnreadCounts()
-        mailButton.unreadCount = counts.netmail
-        echoesButton.unreadCount = counts.echoes
+        if mailButton.unreadCount != counts.netmail {
+            mailButton.unreadCount = counts.netmail
+        }
+        if echoesButton.unreadCount != counts.echoes {
+            echoesButton.unreadCount = counts.echoes
+        }
     }
 
     private func updatePollControls() {
@@ -170,9 +172,17 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
         }
     }
 
-    private func reloadConsole(animated: Bool) {
-        console.estimatedRowHeight = max(20.0, AfterShockTheme.configuredFontSize + 6.0)
-        displayedLines = logger.snapshot().map { $0.formattedLine }
+    private func reloadConsole(animated: Bool, forceReload: Bool = false) {
+        let newFontSize = AfterShockTheme.configuredFontSize
+        let fontChanged = newFontSize != cachedFontSize
+        cachedFontSize = newFontSize
+        console.estimatedRowHeight = max(20.0, newFontSize + 6.0)
+
+        let newLines = logger.snapshot().map { $0.formattedLine }
+        if !forceReload && !fontChanged && newLines.count == displayedLines.count && newLines.last == displayedLines.last {
+            return
+        }
+        displayedLines = newLines
         console.reloadData()
         scrollToLatestLog(animated: animated)
     }
@@ -285,24 +295,33 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { return }
-        let processor = PacketProcessor(storage: .shared)
-        do {
-            let summary = try processor.importAndToss(fileURL: url)
-            updateUnreadBadges()
-            let msg = String(
-                format: NSLocalizedString("Processed %d packet(s): %d message(s) tossed, %d duplicate(s), %d bad.", comment: ""),
-                summary.packetsProcessed,
-                summary.messagesTossed,
-                summary.duplicatesSkipped,
-                summary.badPackets
-            )
-            let alert = UIAlertController(title: NSLocalizedString("Import Complete", comment: ""), message: msg, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-            present(alert, animated: true, completion: nil)
-        } catch {
-            let alert = UIAlertController(title: NSLocalizedString("Import Failed", comment: ""), message: error.localizedDescription, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-            present(alert, animated: true, completion: nil)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let processor = PacketProcessor(storage: .shared)
+            do {
+                let summary = try processor.importAndToss(fileURL: url)
+                let msg = String(
+                    format: NSLocalizedString("Processed %d packet(s): %d message(s) tossed, %d duplicate(s), %d bad.", comment: ""),
+                    summary.packetsProcessed,
+                    summary.messagesTossed,
+                    summary.duplicatesSkipped,
+                    summary.badPackets
+                )
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.updateUnreadBadges()
+                    let alert = UIAlertController(title: NSLocalizedString("Import Complete", comment: ""), message: msg, preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                    self.present(alert, animated: true, completion: nil)
+                }
+            } catch {
+                let errMsg = error.localizedDescription
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    let alert = UIAlertController(title: NSLocalizedString("Import Failed", comment: ""), message: errMsg, preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                    self.present(alert, animated: true, completion: nil)
+                }
+            }
         }
     }
 
@@ -323,8 +342,7 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
 
     @objc private func settingsChanged() {
         DispatchQueue.main.async {
-            self.console.estimatedRowHeight = max(20.0, AfterShockTheme.configuredFontSize + 6.0)
-            self.reloadConsole(animated: false)
+            self.reloadConsole(animated: false, forceReload: true)
         }
     }
 
@@ -356,11 +374,10 @@ extension MainViewController: UITableViewDataSource, UITableViewDelegate {
             for: indexPath
         ) as! ConsoleLine
 
-        let fontSize = AfterShockTheme.configuredFontSize
         if indexPath.row >= 0 && indexPath.row < displayedLines.count {
-            cell.setText(text: displayedLines[indexPath.row], fontSize: fontSize)
+            cell.setText(text: displayedLines[indexPath.row], fontSize: cachedFontSize)
         } else {
-            cell.setText(text: "", fontSize: fontSize)
+            cell.setText(text: "", fontSize: cachedFontSize)
         }
         return cell
     }

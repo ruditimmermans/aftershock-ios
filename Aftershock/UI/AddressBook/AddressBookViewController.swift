@@ -118,8 +118,6 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
             name: AddressBookStorage.didUpdateNotification,
             object: nil
         )
-
-        reloadEntries()
     }
 
     deinit {
@@ -166,10 +164,20 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
     }
 
     private func applyFilters() {
-        let query = searchController.searchBar.text ?? ""
-        var list = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? allEntries
-            : AddressBookStorage.shared.search(query: query)
+        let trimmed = (searchController.searchBar.text ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        var list: [AddressBookEntry]
+        if trimmed.isEmpty {
+            list = allEntries
+        } else {
+            list = allEntries.filter { entry in
+                entry.name.lowercased().contains(trimmed)
+                    || entry.ftnAddress.lowercased().contains(trimmed)
+                    || entry.systemName.lowercased().contains(trimmed)
+                    || entry.notes.lowercased().contains(trimmed)
+            }
+        }
 
         switch filterScope {
         case .all:
@@ -326,14 +334,21 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "AddressBookCell")
-            ?? UITableViewCell(style: .subtitle, reuseIdentifier: "AddressBookCell")
-
-        cell.backgroundColor = AfterShockTheme.listBackground
-        cell.contentView.backgroundColor = AfterShockTheme.listBackground
-        let selectedBg = UIView()
-        selectedBg.backgroundColor = AfterShockTheme.cellSelected
-        cell.selectedBackgroundView = selectedBg
+        let cell: UITableViewCell
+        if let dequeued = tableView.dequeueReusableCell(withIdentifier: "AddressBookCell") {
+            cell = dequeued
+        } else {
+            cell = UITableViewCell(style: .subtitle, reuseIdentifier: "AddressBookCell")
+            cell.backgroundColor = AfterShockTheme.listBackground
+            cell.contentView.backgroundColor = AfterShockTheme.listBackground
+            let selectedBg = UIView()
+            selectedBg.backgroundColor = AfterShockTheme.cellSelected
+            cell.selectedBackgroundView = selectedBg
+            cell.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+            cell.textLabel?.textColor = AfterShockTheme.primaryText
+            cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
+            cell.accessoryType = isSelectionMode ? .none : .disclosureIndicator
+        }
 
         let entry: AddressBookEntry
         if hasQuickBossSection && indexPath.section == 0, let boss = quickBossEntry {
@@ -342,13 +357,13 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
             entry = filteredEntries[indexPath.row]
         }
 
-        let badge = entry.isPoint
+        let parsed = entry.parsedAddress
+        let badge = (parsed?.isPoint ?? false)
             ? NSLocalizedString("Point", comment: "")
             : NSLocalizedString("Node", comment: "")
+        let displayAddr = parsed?.string4D ?? entry.ftnAddress
 
-        cell.textLabel?.text = "\(entry.name) — \(entry.displayAddress)"
-        cell.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        cell.textLabel?.textColor = AfterShockTheme.primaryText
+        cell.textLabel?.text = "\(entry.name) — \(displayAddr)"
 
         var detailParts = ["[\(badge)]"]
         if !entry.systemName.isEmpty {
@@ -358,8 +373,6 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
             detailParts.append(entry.notes)
         }
         cell.detailTextLabel?.text = detailParts.joined(separator: " • ")
-        cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
-        cell.accessoryType = isSelectionMode ? .none : .disclosureIndicator
         return cell
     }
 

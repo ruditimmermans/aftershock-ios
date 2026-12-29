@@ -12,7 +12,7 @@ final class AboutViewController: UIViewController {
 
     static let repositoryURLString = "https://github.com/ruditimmermans/aftershock-ios"
     static let appDisplayName = "AfterShock IOS"
-    static let fallbackVersion = "1.4"
+    static let fallbackVersion = "1.5"
 
     private let scrollView = UIScrollView()
     private let contentStack = UIStackView()
@@ -20,6 +20,7 @@ final class AboutViewController: UIViewController {
     private let cardView = UIView()
     private let aboutTextView = UITextView()
     private let repoButton = HoloButton(title: NSLocalizedString("Open GitHub Repository", comment: ""))
+    private var lastRenderedFontSize: CGFloat = -1
 
     static var appVersionString: String {
         let info = Bundle.main.infoDictionary
@@ -57,7 +58,10 @@ final class AboutViewController: UIViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        updateAboutText()
+        let currentSize = max(14.0, min(20.0, AfterShockTheme.configuredFontSize))
+        if currentSize != lastRenderedFontSize {
+            updateAboutText()
+        }
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -169,6 +173,7 @@ final class AboutViewController: UIViewController {
 
     private func updateAboutText() {
         let baseFontSize = max(14.0, min(20.0, AfterShockTheme.configuredFontSize))
+        lastRenderedFontSize = baseFontSize
         let bodyFont = UIFont.systemFont(ofSize: baseFontSize, weight: .regular)
         let licenseFont = UIFont.systemFont(ofSize: max(13.0, baseFontSize - 1.0), weight: .medium)
 

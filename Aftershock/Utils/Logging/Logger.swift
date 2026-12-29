@@ -20,6 +20,10 @@ public class Logger {
     /// Queue for making Logger thread-safe
     private let accessQueue = DispatchQueue(label: "SynchronizedLoggerAccess")
 
+    /// Tracks notification throttling to prevent flooding the main thread during log bursts
+    private var lastNotificationTime: TimeInterval = 0
+    private var notificationScheduled: Bool = false
+
     /// Instance of the Logger
     public static let instance = Logger()
 
@@ -63,7 +67,16 @@ public class Logger {
                 _ = self.data.dequeue()
             }
 
-            // Always post UI log updates on the main queue
+            self.scheduleLogNotificationLocked()
+        }
+    }
+
+    /// Clear all messages from the log
+    public func clear() {
+        accessQueue.async {
+            self.data.removeAll()
+            self.notificationScheduled = false
+            self.lastNotificationTime = Date().timeIntervalSinceReferenceDate
             DispatchQueue.main.async {
                 NotificationCenter.default.post(
                     name: Notification.Name(Logger.NOTIFICATION_KEY),
@@ -73,15 +86,32 @@ public class Logger {
         }
     }
 
-    /// Clear all messages from the log
-    public func clear() {
-        accessQueue.async {
-            self.data.removeAll()
+    private func scheduleLogNotificationLocked() {
+        let now = Date().timeIntervalSinceReferenceDate
+        let minInterval: TimeInterval = 0.06
+        let elapsed = now - lastNotificationTime
+
+        if elapsed >= minInterval && !notificationScheduled {
+            lastNotificationTime = now
             DispatchQueue.main.async {
                 NotificationCenter.default.post(
                     name: Notification.Name(Logger.NOTIFICATION_KEY),
                     object: nil
                 )
+            }
+        } else if !notificationScheduled {
+            notificationScheduled = true
+            let delay = max(0.01, minInterval - elapsed)
+            accessQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self = self else { return }
+                self.notificationScheduled = false
+                self.lastNotificationTime = Date().timeIntervalSinceReferenceDate
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(
+                        name: Notification.Name(Logger.NOTIFICATION_KEY),
+                        object: nil
+                    )
+                }
             }
         }
     }

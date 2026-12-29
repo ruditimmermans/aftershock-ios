@@ -27,6 +27,10 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
     private let headerContainer = UIView()
     private var updateBarButton: UIBarButtonItem?
     private var hasAppliedInitialQuery = false
+    private var isLoadingEntries = false
+    private var searchGeneration = 0
+    private var searchDebounceWorkItem: DispatchWorkItem?
+    private var lastHeaderLayoutWidth: CGFloat = 0
 
     private var isSelectionMode: Bool {
         if case .select = mode { return true }
@@ -95,22 +99,22 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
             object: nil
         )
 
-        reloadZonesAndData()
-
         if case .select(let initialQuery, _) = mode,
            let q = initialQuery?.trimmingCharacters(in: .whitespacesAndNewlines),
            !q.isEmpty,
            !hasAppliedInitialQuery {
             hasAppliedInitialQuery = true
             searchController.searchBar.text = q
-            applyFilters()
         }
+
+        reloadZonesAndData()
 
         // Trigger scheduled daily/weekly auto-update in background if due.
         NodelistManager.shared.updateIfDue()
     }
 
     deinit {
+        searchDebounceWorkItem?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -121,7 +125,10 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        sizeTableHeaderToFit()
+        if abs(tableView.bounds.width - lastHeaderLayoutWidth) > 1.0 {
+            lastHeaderLayoutWidth = tableView.bounds.width
+            sizeTableHeaderToFit()
+        }
     }
 
     // MARK: - Setup
@@ -180,10 +187,12 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
     // MARK: - Data Loading & Filtering
 
     private func reloadZonesAndData() {
-        zones = NodelistManager.shared.availableZones()
-        rebuildZoneSegments()
         updateStatusBanner()
-        applyFilters()
+        if !NodelistManager.shared.isLoadedInMemory && NodelistManager.shared.metadata != nil {
+            isLoadingEntries = true
+            updateEmptyState()
+        }
+        applyFilters(debounced: false)
     }
 
     private func rebuildZoneSegments() {
@@ -222,11 +231,37 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
         sizeTableHeaderToFit()
     }
 
-    private func applyFilters() {
+    private func applyFilters(debounced: Bool = false) {
+        searchDebounceWorkItem?.cancel()
+        searchDebounceWorkItem = nil
+
         let query = searchController.searchBar.text ?? ""
-        displayedEntries = NodelistManager.shared.search(query: query, zone: selectedZone)
-        tableView.reloadData()
-        updateEmptyState()
+        let zone = selectedZone
+        searchGeneration += 1
+        let expectedGeneration = searchGeneration
+
+        let runSearch = { [weak self] in
+            guard let self = self, self.searchGeneration == expectedGeneration else { return }
+            NodelistManager.shared.searchAsync(query: query, zone: zone) { [weak self] availableZones, results in
+                guard let self = self, self.searchGeneration == expectedGeneration else { return }
+                self.isLoadingEntries = false
+                if self.zones != availableZones {
+                    self.zones = availableZones
+                    self.rebuildZoneSegments()
+                }
+                self.displayedEntries = results
+                self.tableView.reloadData()
+                self.updateEmptyState()
+            }
+        }
+
+        if debounced {
+            let item = DispatchWorkItem(block: runSearch)
+            searchDebounceWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: item)
+        } else {
+            runSearch()
+        }
     }
 
     private func updateEmptyState() {
@@ -245,7 +280,16 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
             label.textColor = AfterShockTheme.secondaryText
 
             let hasCache = NodelistManager.shared.metadata != nil
-            if NodelistManager.shared.isUpdating {
+            if isLoadingEntries {
+                let spinner = UIActivityIndicatorView(style: .gray)
+                if #available(iOS 13.0, *) {
+                    spinner.style = .medium
+                }
+                spinner.color = AfterShockTheme.secondaryText
+                spinner.startAnimating()
+                stack.addArrangedSubview(spinner)
+                label.text = NSLocalizedString("Loading nodelist…", comment: "")
+            } else if NodelistManager.shared.isUpdating {
                 label.text = NSLocalizedString("Downloading latest FidoNet nodelist…", comment: "")
             } else if hasCache {
                 label.text = NSLocalizedString("No matching nodes found in the nodelist.", comment: "")
@@ -254,7 +298,7 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
             }
             stack.addArrangedSubview(label)
 
-            if !hasCache && !NodelistManager.shared.isUpdating {
+            if !isLoadingEntries && !hasCache && !NodelistManager.shared.isUpdating {
                 let downloadBtn = HoloButton(title: NSLocalizedString("Download Nodelist", comment: ""))
                 downloadBtn.contentEdgeInsets = UIEdgeInsets(top: 10, left: 20, bottom: 10, right: 20)
                 downloadBtn.addTarget(self, action: #selector(updateNodelistTapped), for: .touchUpInside)
@@ -287,7 +331,7 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
         } else {
             selectedZone = zones[idx - 1]
         }
-        applyFilters()
+        applyFilters(debounced: false)
     }
 
     @objc private func updateNodelistTapped() {
@@ -396,7 +440,7 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
     // MARK: - UISearchResultsUpdating
 
     func updateSearchResults(for searchController: UISearchController) {
-        applyFilters()
+        applyFilters(debounced: true)
     }
 
     // MARK: - UITableViewDataSource & Delegate
@@ -406,18 +450,23 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "NodelistCell")
-            ?? UITableViewCell(style: .subtitle, reuseIdentifier: "NodelistCell")
-
-        cell.backgroundColor = AfterShockTheme.listBackground
-        cell.contentView.backgroundColor = AfterShockTheme.listBackground
-        let selectedBg = UIView()
-        selectedBg.backgroundColor = AfterShockTheme.cellSelected
-        cell.selectedBackgroundView = selectedBg
+        let cell: UITableViewCell
+        if let dequeued = tableView.dequeueReusableCell(withIdentifier: "NodelistCell") {
+            cell = dequeued
+        } else {
+            cell = UITableViewCell(style: .subtitle, reuseIdentifier: "NodelistCell")
+            cell.backgroundColor = AfterShockTheme.listBackground
+            cell.contentView.backgroundColor = AfterShockTheme.listBackground
+            let selectedBg = UIView()
+            selectedBg.backgroundColor = AfterShockTheme.cellSelected
+            cell.selectedBackgroundView = selectedBg
+            cell.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+            cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
+            cell.accessoryType = isSelectionMode ? .none : .disclosureIndicator
+        }
 
         let entry = displayedEntries[indexPath.row]
         cell.textLabel?.text = "\(entry.displaySysop) — \(entry.address)"
-        cell.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
         cell.textLabel?.textColor = entry.isDownOrHold ? AfterShockTheme.secondaryText : AfterShockTheme.primaryText
 
         var detailParts: [String] = []
@@ -431,8 +480,6 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
             detailParts.append(entry.location)
         }
         cell.detailTextLabel?.text = detailParts.joined(separator: " • ")
-        cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
-        cell.accessoryType = isSelectionMode ? .none : .disclosureIndicator
         return cell
     }
 

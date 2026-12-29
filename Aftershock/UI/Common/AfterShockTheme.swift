@@ -121,38 +121,47 @@ enum AfterShockTheme {
 
     // MARK: - Configured Font & Appearance Helpers
 
+    private static let fontCacheLock = NSLock()
+    private static var menloFontCache: [CGFloat: UIFont] = [:]
+    private static var systemFontCache: [CGFloat: UIFont] = [:]
+
     static var configuredFontSize: CGFloat {
-        if let settings = GlobalSettings.instance.settings {
-            return CGFloat(settings.fontSize)
-        }
-        return CGFloat(SettingsHelper.loadRawSettings().fontSize)
+        return CGFloat(GlobalSettings.instance.currentFontSize)
     }
 
     static var configuredUseFixedWidthFont: Bool {
-        if let settings = GlobalSettings.instance.settings {
-            return settings.useFixedWidthFont
-        }
-        return SettingsHelper.loadRawSettings().useFixedWidthFont
+        return GlobalSettings.instance.currentUseFixedWidthFont
     }
 
     static var configuredAppearanceMode: String {
-        if let settings = GlobalSettings.instance.settings {
-            return settings.appearanceMode
-        }
-        return SettingsHelper.loadRawSettings().appearanceMode
+        return GlobalSettings.instance.currentAppearanceMode
     }
 
     static func messageFont(size: CGFloat? = nil) -> UIFont {
         let pt = size ?? configuredFontSize
         if configuredUseFixedWidthFont {
-            return UIFont(name: "Menlo-Regular", size: pt) ?? UIFont.monospacedDigitSystemFont(ofSize: pt, weight: .regular)
+            return consoleFont(size: pt)
         }
-        return UIFont.systemFont(ofSize: pt)
+        fontCacheLock.lock()
+        defer { fontCacheLock.unlock() }
+        if let cached = systemFontCache[pt] {
+            return cached
+        }
+        let font = UIFont.systemFont(ofSize: pt)
+        systemFontCache[pt] = font
+        return font
     }
 
     static func consoleFont(size: CGFloat? = nil) -> UIFont {
         let pt = size ?? configuredFontSize
-        return UIFont(name: "Menlo-Regular", size: pt) ?? UIFont.monospacedDigitSystemFont(ofSize: pt, weight: .regular)
+        fontCacheLock.lock()
+        defer { fontCacheLock.unlock() }
+        if let cached = menloFontCache[pt] {
+            return cached
+        }
+        let font = UIFont(name: "Menlo-Regular", size: pt) ?? UIFont.monospacedDigitSystemFont(ofSize: pt, weight: .regular)
+        menloFontCache[pt] = font
+        return font
     }
 
     static func applyAppearance(mode: String? = nil, to targetWindow: UIWindow? = nil) {
@@ -526,10 +535,15 @@ final class HoloButton: UIButton {
 
 enum AfterShockIcons {
 
+    private static var brandIconCache: [CGFloat: UIImage] = [:]
+
     /// Draws the iconic AfterShock blue rounded-square envelope app icon for the ActionBar.
     static func brandEnvelopeIcon(size: CGFloat = 28) -> UIImage {
+        if let cached = brandIconCache[size] {
+            return cached
+        }
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
-        return renderer.image { ctx in
+        let image = renderer.image { ctx in
             let rect = CGRect(x: 0.5, y: 0.5, width: size - 1, height: size - 1)
             let outerRadius = size * 0.21
             let outerPath = UIBezierPath(roundedRect: rect, cornerRadius: outerRadius)
@@ -601,10 +615,11 @@ enum AfterShockIcons {
             flap.lineJoinStyle = .round
             flap.stroke()
         }.withRenderingMode(.alwaysOriginal)
+        brandIconCache[size] = image
+        return image
     }
 
-    /// Sleek Android Holo `<` up-navigation caret.
-    static func backChevronIcon() -> UIImage {
+    private static let cachedBackChevronIcon: UIImage = {
         let size = CGSize(width: 10, height: 18)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
@@ -618,10 +633,14 @@ enum AfterShockIcons {
             path.lineJoinStyle = .round
             path.stroke()
         }.withRenderingMode(.alwaysTemplate)
+    }()
+
+    /// Sleek Android Holo `<` up-navigation caret.
+    static func backChevronIcon() -> UIImage {
+        return cachedBackChevronIcon
     }
 
-    /// Three horizontal sliders/equalizer icon matching AfterShock Android's Settings icon.
-    static func settingsSlidersIcon() -> UIImage {
+    private static let cachedSettingsSlidersIcon: UIImage = {
         let size = CGSize(width: 24, height: 24)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
@@ -642,10 +661,14 @@ enum AfterShockIcons {
                 knob.fill()
             }
         }.withRenderingMode(.alwaysTemplate)
+    }()
+
+    /// Three horizontal sliders/equalizer icon matching AfterShock Android's Settings icon.
+    static func settingsSlidersIcon() -> UIImage {
+        return cachedSettingsSlidersIcon
     }
 
-    /// Vertical 3-dot Android overflow menu icon (`⋮`).
-    static func overflowMenuIcon() -> UIImage {
+    private static let cachedOverflowMenuIcon: UIImage = {
         let size = CGSize(width: 20, height: 24)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
@@ -656,10 +679,14 @@ enum AfterShockIcons {
                 UIBezierPath(ovalIn: rect).fill()
             }
         }.withRenderingMode(.alwaysTemplate)
+    }()
+
+    /// Vertical 3-dot Android overflow menu icon (`⋮`).
+    static func overflowMenuIcon() -> UIImage {
+        return cachedOverflowMenuIcon
     }
 
-    /// Curved left-pointing Holo Reply arrow (matching Play Store screenshot 3 icon #1).
-    static func replyIcon() -> UIImage {
+    private static let cachedReplyIcon: UIImage = {
         let size = CGSize(width: 24, height: 24)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
@@ -683,10 +710,14 @@ enum AfterShockIcons {
             UIColor.black.setFill()
             path.fill()
         }.withRenderingMode(.alwaysTemplate)
+    }()
+
+    /// Curved left-pointing Holo Reply arrow (matching Play Store screenshot 3 icon #1).
+    static func replyIcon() -> UIImage {
+        return cachedReplyIcon
     }
 
-    /// Right-pointing Holo Forward / Reply-other arrow with trailing lines (matching screenshot 3 icon #2).
-    static func forwardIcon() -> UIImage {
+    private static let cachedForwardIcon: UIImage = {
         let size = CGSize(width: 24, height: 24)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
@@ -715,10 +746,14 @@ enum AfterShockIcons {
                 stripe.fill()
             }
         }.withRenderingMode(.alwaysTemplate)
+    }()
+
+    /// Right-pointing Holo Forward / Reply-other arrow with trailing lines (matching screenshot 3 icon #2).
+    static func forwardIcon() -> UIImage {
+        return cachedForwardIcon
     }
 
-    /// Three-node connected Holo Share icon (matching screenshot 3 icon #3).
-    static func shareIcon() -> UIImage {
+    private static let cachedShareIcon: UIImage = {
         let size = CGSize(width: 24, height: 24)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
@@ -740,10 +775,14 @@ enum AfterShockIcons {
                 UIBezierPath(ovalIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)).fill()
             }
         }.withRenderingMode(.alwaysTemplate)
+    }()
+
+    /// Three-node connected Holo Share icon (matching screenshot 3 icon #3).
+    static func shareIcon() -> UIImage {
+        return cachedShareIcon
     }
 
-    /// Clean Holo Compose / New Message icon.
-    static func composeIcon() -> UIImage {
+    private static let cachedComposeIcon: UIImage = {
         let size = CGSize(width: 24, height: 24)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
@@ -770,10 +809,14 @@ enum AfterShockIcons {
             pencil.lineCapStyle = .round
             pencil.stroke()
         }.withRenderingMode(.alwaysTemplate)
+    }()
+
+    /// Clean Holo Compose / New Message icon.
+    static func composeIcon() -> UIImage {
+        return cachedComposeIcon
     }
 
-    /// Crisp Holo `+` add icon.
-    static func addIcon() -> UIImage {
+    private static let cachedAddIcon: UIImage = {
         let size = CGSize(width: 24, height: 24)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
@@ -787,5 +830,10 @@ enum AfterShockIcons {
             path.lineCapStyle = .square
             path.stroke()
         }.withRenderingMode(.alwaysTemplate)
+    }()
+
+    /// Crisp Holo `+` add icon.
+    static func addIcon() -> UIImage {
+        return cachedAddIcon
     }
 }

@@ -172,7 +172,7 @@ public final class BinkpClient {
     // MARK: - Handshake Helpers
 
     private func sendLocalIntroduction(timeout: TimeInterval) throws {
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.4"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5"
         let rfcDate = BinkpClient.formatBinkpTime(Date())
 
         try transport.writeFrame(.command(.mNul, "SYS \(settings.stationName)"), timeout: timeout)
@@ -563,10 +563,17 @@ public final class BinkpClient {
         return false
     }
 
-    private static func formatBinkpTime(_ date: Date) -> String {
+    private static let timeFormatterLock = NSLock()
+    private static let binkpTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    private static func formatBinkpTime(_ date: Date) -> String {
+        timeFormatterLock.lock()
+        defer { timeFormatterLock.unlock() }
+        return binkpTimeFormatter.string(from: date)
     }
 }
