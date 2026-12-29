@@ -49,6 +49,8 @@ final class SettingsViewController: UITableViewController {
                 return NSLocalizedString("CRAM-MD5 encrypts authentication with binkd servers that advertise OPT CRAM-MD5. Enable Scheduled Auto-Poll to automatically poll your boss node at configured daily times.", comment: "")
             case .nodelist:
                 return NSLocalizedString("Enable FidoNet Nodelist lookup to search nodes and address messages directly from the editor. Updates automatically daily or weekly via nodelist.fidonet.cc/nodelists.", comment: "")
+            case .composing:
+                return NSLocalizedString("Header placeholders: %fromfirst (first name only), %to% (recipient name), %from% (sender name in replies), and %date% (original date in replies).", comment: "")
             default:
                 return nil
             }
@@ -421,7 +423,7 @@ final class SettingsViewController: UITableViewController {
             return TextRowConfig(
                 field: field,
                 title: NSLocalizedString("New Message Header", comment: ""),
-                placeholder: NSLocalizedString("e.g. Hello %to%!", comment: ""),
+                placeholder: NSLocalizedString("e.g. Hello %fromfirst! or Hello %to%!", comment: ""),
                 keyboardType: .default,
                 autocapitalization: .sentences,
                 isSecure: false
@@ -430,7 +432,7 @@ final class SettingsViewController: UITableViewController {
             return TextRowConfig(
                 field: field,
                 title: NSLocalizedString("Reply Header", comment: ""),
-                placeholder: NSLocalizedString("e.g. On %date%, %from% wrote:", comment: ""),
+                placeholder: NSLocalizedString("e.g. Hello %fromfirst! / On %date%, %from% wrote:", comment: ""),
                 keyboardType: .default,
                 autocapitalization: .sentences,
                 isSecure: false

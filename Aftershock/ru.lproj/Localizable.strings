@@ -117,3 +117,6 @@
 "Server returned HTTP status %d while downloading the nodelist." = "Сервер вернул код HTTP %d при загрузке нодлиста.";
 "Downloaded nodelist file was empty." = "Загруженный файл нодлиста оказался пустым.";
 "Could not parse any FidoNet nodes from the downloaded file." = "Не удалось прочитать узлы FidoNet из загруженного файла.";
+"e.g. Hello %fromfirst! or Hello %to%!" = "напр. Привет, %fromfirst! или Привет, %to%!";
+"e.g. Hello %fromfirst! / On %date%, %from% wrote:" = "напр. Привет, %fromfirst! / %date%, %from% писал(а):";
+"Header placeholders: %fromfirst (first name only), %to% (recipient name), %from% (sender name in replies), and %date% (original date in replies)." = "Подстановки в заголовках: %fromfirst (только имя), %to% (имя получателя), %from% (имя отправителя в ответах) и %date% (исходная дата в ответах).";

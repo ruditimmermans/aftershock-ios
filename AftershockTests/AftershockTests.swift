@@ -88,4 +88,124 @@ class AftershockTests: XCTestCase {
         XCTAssertFalse(composeVC.currentBodyText.contains("Hello Rudi Timmermans!"))
     }
 
+    func testFromFirstPlaceholderExpansionHelpers() {
+        XCTAssertEqual(ComposeMessageViewController.extractFirstName(from: "Rudi Timmermans"), "Rudi")
+        XCTAssertEqual(ComposeMessageViewController.extractFirstName(from: "  Jean-Luc   Picard  "), "Jean-Luc")
+        XCTAssertEqual(ComposeMessageViewController.extractFirstName(from: "Sysop"), "Sysop")
+        XCTAssertEqual(ComposeMessageViewController.extractFirstName(from: "   "), "")
+
+        XCTAssertEqual(
+            ComposeMessageViewController.expandNewMessageHeader(
+                template: "Hello %fromfirst!",
+                recipientName: "Rudi Timmermans"
+            ),
+            "Hello Rudi!"
+        )
+        XCTAssertEqual(
+            ComposeMessageViewController.expandNewMessageHeader(
+                template: "Hello %fromfirst%! (%to%)",
+                recipientName: "Rudi Timmermans"
+            ),
+            "Hello Rudi! (Rudi Timmermans)"
+        )
+        XCTAssertEqual(
+            ComposeMessageViewController.expandNewMessageHeader(
+                template: "Hi %FROMFIRST, welcome %tofirst!",
+                recipientName: "Jane Doe"
+            ),
+            "Hi Jane, welcome Jane!"
+        )
+        XCTAssertEqual(
+            ComposeMessageViewController.expandNewMessageHeader(
+                template: "50%today for %to",
+                recipientName: "Jane Doe"
+            ),
+            "50%today for Jane Doe"
+        )
+
+        XCTAssertEqual(
+            ComposeMessageViewController.expandReplyHeader(
+                template: "Hello %fromfirst!\nOn %date%, %from% wrote to %tofirst:",
+                fromName: "Rudi Timmermans",
+                toName: "John Doe",
+                dateString: "29 Dec 26  15:00:00"
+            ),
+            "Hello Rudi!\nOn 29 Dec 26  15:00:00, Rudi Timmermans wrote to John:"
+        )
+        XCTAssertEqual(
+            ComposeMessageViewController.expandReplyHeader(
+                template: "Hi %FROMFIRST%!",
+                fromName: "Jane Doe",
+                toName: "All",
+                dateString: "29 Dec 26  15:00:00"
+            ),
+            "Hi Jane!"
+        )
+    }
+
+    func testComposeUsesFirstNameOnlyWithFromFirstInNewNetmailEchomailAndReply() {
+        let defaults = UserDefaults.standard
+        let previousNewHeader = defaults.object(forKey: SettingsHelper.Keys.newMessageHeader)
+        let previousReplyHeader = defaults.object(forKey: SettingsHelper.Keys.replyHeader)
+        let previousSettings = GlobalSettings.instance.settings
+        defer {
+            if let previousNewHeader = previousNewHeader {
+                defaults.set(previousNewHeader, forKey: SettingsHelper.Keys.newMessageHeader)
+            } else {
+                defaults.removeObject(forKey: SettingsHelper.Keys.newMessageHeader)
+            }
+            if let previousReplyHeader = previousReplyHeader {
+                defaults.set(previousReplyHeader, forKey: SettingsHelper.Keys.replyHeader)
+            } else {
+                defaults.removeObject(forKey: SettingsHelper.Keys.replyHeader)
+            }
+            GlobalSettings.instance.settings = previousSettings
+        }
+
+        GlobalSettings.instance.settings = nil
+        defaults.set("Hello %fromfirst!", forKey: SettingsHelper.Keys.newMessageHeader)
+        defaults.set("Hello %fromfirst!\nOn %date%, %from% wrote:", forKey: SettingsHelper.Keys.replyHeader)
+
+        // New Netmail
+        let netmailVC = ComposeMessageViewController(areaTag: MailStorage.netmailTag, replyTo: nil)
+        netmailVC.loadViewIfNeeded()
+        XCTAssertTrue(netmailVC.currentBodyText.hasPrefix("Hello Sysop!"))
+
+        netmailVC.applySelectedRecipient(name: "Rudi Timmermans", address: "2:292/140")
+        XCTAssertEqual(netmailVC.currentToName, "Rudi Timmermans")
+        XCTAssertTrue(netmailVC.currentBodyText.hasPrefix("Hello Rudi!"))
+        XCTAssertFalse(netmailVC.currentBodyText.contains("Hello Rudi Timmermans!"))
+
+        // New Echomail
+        let echoVC = ComposeMessageViewController(areaTag: "FIDOTEST", replyTo: nil)
+        echoVC.loadViewIfNeeded()
+        XCTAssertEqual(echoVC.currentToName, "All")
+        XCTAssertTrue(echoVC.currentBodyText.hasPrefix("Hello All!"))
+
+        echoVC.applySelectedRecipient(name: "Jane Doe", address: nil)
+        XCTAssertEqual(echoVC.currentToName, "Jane Doe")
+        XCTAssertTrue(echoVC.currentBodyText.hasPrefix("Hello Jane!"))
+        XCTAssertFalse(echoVC.currentBodyText.contains("Hello Jane Doe!"))
+
+        // Reply
+        let original = StoredMessage(
+            areaTag: "FIDOTEST",
+            fromName: "Rudi Timmermans",
+            toName: "John Doe",
+            fromAddress: "2:292/140",
+            toAddress: "2:292/854",
+            subject: "Greetings",
+            date: Date(),
+            dateString: "29 Dec 26  15:00:00",
+            body: "Hello there!",
+            kludges: [],
+            msgId: "2:292/140 12345678",
+            replyId: nil
+        )
+        let replyVC = ComposeMessageViewController(areaTag: "FIDOTEST", replyTo: original)
+        replyVC.loadViewIfNeeded()
+        XCTAssertEqual(replyVC.currentToName, "Rudi Timmermans")
+        XCTAssertTrue(replyVC.currentBodyText.hasPrefix("Hello Rudi!\nOn 29 Dec 26  15:00:00, Rudi Timmermans wrote:"))
+    }
+
 }
