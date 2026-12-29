@@ -31,12 +31,105 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate 
             || areaTag.uppercased() == MailStorage.sentNetmailTag
     }
 
-    static func expandNewMessageHeader(template: String, recipientName: String) -> String {
-        return template.replacingOccurrences(
-            of: "%to%",
-            with: recipientName,
-            options: .caseInsensitive
+    private static let newMessageHeaderPlaceholderRegex: NSRegularExpression? = {
+        try? NSRegularExpression(
+            pattern: "%(fromfirst|tofirst|to)(?:%|(?![A-Za-z0-9_]))",
+            options: [.caseInsensitive]
         )
+    }()
+
+    private static let replyHeaderPlaceholderRegex: NSRegularExpression? = {
+        try? NSRegularExpression(
+            pattern: "%(fromfirst|tofirst|from|to|date)(?:%|(?![A-Za-z0-9_]))",
+            options: [.caseInsensitive]
+        )
+    }()
+
+    static func extractFirstName(from name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.split(whereSeparator: { $0.isWhitespace }).first else {
+            return ""
+        }
+        return String(first)
+    }
+
+    private static func expandHeaderTemplate(
+        _ template: String,
+        regex: NSRegularExpression?,
+        resolver: (String) -> String?
+    ) -> String {
+        guard !template.isEmpty, let regex = regex else { return template }
+        let nsTemplate = template as NSString
+        let fullRange = NSRange(location: 0, length: nsTemplate.length)
+        let matches = regex.matches(in: template, options: [], range: fullRange)
+        guard !matches.isEmpty else { return template }
+
+        var result = ""
+        result.reserveCapacity(template.count + 16)
+        var currentLocation = 0
+
+        for match in matches {
+            let matchRange = match.range
+            if matchRange.location > currentLocation {
+                let prefixRange = NSRange(location: currentLocation, length: matchRange.location - currentLocation)
+                result.append(nsTemplate.substring(with: prefixRange))
+            }
+            let keyRange = match.range(at: 1)
+            let key = nsTemplate.substring(with: keyRange).lowercased()
+            if let replacement = resolver(key) {
+                result.append(replacement)
+            } else {
+                result.append(nsTemplate.substring(with: matchRange))
+            }
+            currentLocation = matchRange.location + matchRange.length
+        }
+
+        if currentLocation < nsTemplate.length {
+            let tailRange = NSRange(location: currentLocation, length: nsTemplate.length - currentLocation)
+            result.append(nsTemplate.substring(with: tailRange))
+        }
+
+        return result
+    }
+
+    static func expandNewMessageHeader(template: String, recipientName: String) -> String {
+        let recipientFirstName = extractFirstName(from: recipientName)
+        return expandHeaderTemplate(template, regex: newMessageHeaderPlaceholderRegex) { key in
+            switch key {
+            case "fromfirst", "tofirst":
+                return recipientFirstName
+            case "to":
+                return recipientName
+            default:
+                return nil
+            }
+        }
+    }
+
+    static func expandReplyHeader(
+        template: String,
+        fromName: String,
+        toName: String,
+        dateString: String
+    ) -> String {
+        let fromFirstName = extractFirstName(from: fromName)
+        let toFirstName = extractFirstName(from: toName)
+        return expandHeaderTemplate(template, regex: replyHeaderPlaceholderRegex) { key in
+            switch key {
+            case "fromfirst":
+                return fromFirstName
+            case "tofirst":
+                return toFirstName
+            case "from":
+                return fromName
+            case "to":
+                return toName
+            case "date":
+                return dateString
+            default:
+                return nil
+            }
+        }
     }
 
     var currentToName: String {
@@ -396,10 +489,12 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate 
 
             var lines = [String]()
             if !replyHeader.isEmpty {
-                let expanded = replyHeader
-                    .replacingOccurrences(of: "%from%", with: cleanFromName)
-                    .replacingOccurrences(of: "%to%", with: cleanToName)
-                    .replacingOccurrences(of: "%date%", with: original.dateString)
+                let expanded = ComposeMessageViewController.expandReplyHeader(
+                    template: replyHeader,
+                    fromName: cleanFromName,
+                    toName: cleanToName,
+                    dateString: original.dateString
+                )
                 lines.append(expanded)
             } else {
                 lines.append(String(format: NSLocalizedString("Hello %@!", comment: ""), cleanFromName))

@@ -168,8 +168,11 @@
 "Replace Russian Н with H (CP866)" = "Russische Н vervangen door H (CP866)";
 "New Message Header" = "Koptekst nieuw bericht";
 "e.g. Hello %to%!" = "bijv. Hallo %to%!";
+"e.g. Hello %fromfirst! or Hello %to%!" = "bijv. Hallo %fromfirst! of Hallo %to%!";
 "Reply Header" = "Koptekst antwoord";
 "e.g. On %date%, %from% wrote:" = "bijv. Op %date% schreef %from%:";
+"e.g. Hello %fromfirst! / On %date%, %from% wrote:" = "bijv. Hallo %fromfirst! / Op %date% schreef %from%:";
+"Header placeholders: %fromfirst (first name only), %to% (recipient name), %from% (sender name in replies), and %date% (original date in replies)." = "Koptekst-variabelen: %fromfirst (alleen voornaam), %to% (naam ontvanger), %from% (naam afzender bij antwoorden) en %date% (oorspronkelijke datum bij antwoorden).";
 "Signature" = "Handtekening";
 "e.g. Best regards, ..." = "bijv. Met vriendelijke groet, ...";
 "Message Font Size" = "Lettergrootte berichten";
