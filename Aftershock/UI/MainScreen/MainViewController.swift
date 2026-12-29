@@ -218,6 +218,10 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
             let abVC = AddressBookViewController(mode: .manage)
             self?.navigationController?.pushViewController(abVC, animated: true)
         }))
+        sheet.addAction(UIAlertAction(title: NSLocalizedString("Nodelist", comment: ""), style: .default, handler: { [weak self] _ in
+            let nlVC = NodelistViewController(mode: .browse)
+            self?.navigationController?.pushViewController(nlVC, animated: true)
+        }))
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Toss Inbound Packets", comment: ""), style: .default, handler: { _ in
             PollManager.shared.tossInboundNow()
         }))

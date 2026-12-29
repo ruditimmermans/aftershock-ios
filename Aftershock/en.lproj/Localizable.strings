@@ -236,3 +236,36 @@
 "Open GitHub Repository" = "Open GitHub Repository";
 "Thanks to Anatoly Vdovichev for initiating the AfterShock repository for iOS. The AfterShock app for iOS has now been updated to a functional version by Rudi Timmermans (2:292/140.0). It remains open-source, and the repository can be found here: https://github.com/ruditimmermans/aftershock-ios" = "Thanks to Anatoly Vdovichev for initiating the AfterShock repository for iOS. The AfterShock app for iOS has now been updated to a functional version by Rudi Timmermans (2:292/140.0). It remains open-source, and the repository can be found here: https://github.com/ruditimmermans/aftershock-ios";
 "Distributed under the terms of the GNU General Public License v3.0 (GPLv3)." = "Distributed under the terms of the GNU General Public License v3.0 (GPLv3).";
+
+/* Nodelist */
+"Nodelist" = "Nodelist";
+"Enable Nodelist" = "Enable Nodelist";
+"Update Schedule" = "Update Schedule";
+"Daily" = "Daily";
+"Weekly" = "Weekly";
+"Manual" = "Manual";
+"Nodelist URL" = "Nodelist URL";
+"Update Nodelist Now" = "Update Nodelist Now";
+"Browse Nodelist" = "Browse Nodelist";
+"Select from Nodelist" = "Select from Nodelist";
+"Download Nodelist" = "Download Nodelist";
+"Updating…" = "Updating…";
+"Updating nodelist…" = "Updating nodelist…";
+"Not downloaded" = "Not downloaded";
+"%d nodes" = "%d nodes";
+"%@ • %d nodes • Updated %@" = "%@ • %d nodes • Updated %@";
+"Search address, sysop, BBS, or city…" = "Search address, sysop, BBS, or city…";
+"No nodelist downloaded yet. Tap Refresh to download." = "No nodelist downloaded yet. Tap Refresh to download.";
+"Downloading latest FidoNet nodelist…" = "Downloading latest FidoNet nodelist…";
+"No matching nodes found in the nodelist." = "No matching nodes found in the nodelist.";
+"No nodelist downloaded yet.\nDownload the latest FidoNet nodelist from nodelist.fidonet.cc to look up nodes." = "No nodelist downloaded yet.\nDownload the latest FidoNet nodelist from nodelist.fidonet.cc to look up nodes.";
+"Nodelist Updated" = "Nodelist Updated";
+"Loaded %d FidoNet nodes from %@." = "Loaded %d FidoNet nodes from %@.";
+"Nodelist Update Failed" = "Nodelist Update Failed";
+"Save to Address Book" = "Save to Address Book";
+"Enable FidoNet Nodelist lookup to search nodes and address messages directly from the editor. Updates automatically daily or weekly via nodelist.fidonet.cc/nodelists." = "Enable FidoNet Nodelist lookup to search nodes and address messages directly from the editor. Updates automatically daily or weekly via nodelist.fidonet.cc/nodelists.";
+"Invalid nodelist URL (must start with http:// or https://)" = "Invalid nodelist URL (must start with http:// or https://)";
+"A nodelist update is already in progress." = "A nodelist update is already in progress.";
+"Server returned HTTP status %d while downloading the nodelist." = "Server returned HTTP status %d while downloading the nodelist.";
+"Downloaded nodelist file was empty." = "Downloaded nodelist file was empty.";
+"Could not parse any FidoNet nodes from the downloaded file." = "Could not parse any FidoNet nodes from the downloaded file.";

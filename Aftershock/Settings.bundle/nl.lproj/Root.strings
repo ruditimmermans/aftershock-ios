@@ -42,3 +42,10 @@
 "Use fixed-width font" = "Monospace-lettertype gebruiken";
 "Data storage" = "Gegevensopslag";
 "Max number of messages for new areas" = "Maximum aantal berichten per gebied";
+"Nodelist" = "Nodelist";
+"Enable nodelist" = "Nodelist inschakelen";
+"Nodelist update schedule" = "Nodelist-updateschema";
+"Daily" = "Dagelijks";
+"Weekly" = "Wekelijks";
+"Manual" = "Handmatig";
+"Nodelist URL" = "Nodelist-URL";

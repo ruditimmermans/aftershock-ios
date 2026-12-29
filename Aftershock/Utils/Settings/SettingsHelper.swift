@@ -30,11 +30,20 @@ public class SettingsHelper {
     public static let DEFAULT_FONT_SIZE = 14
     public static let DEFAULT_APPEARANCE_MODE = "system"
     public static let DEFAULT_MAX_MESSAGES = 300
+    public static let DEFAULT_NODELIST_ENABLED = false
+    public static let DEFAULT_NODELIST_UPDATE_FREQUENCY = "weekly"
+    public static let DEFAULT_NODELIST_URL = "https://nodelist.fidonet.cc/nodelists"
 
     public static let SUPPORTED_APPEARANCE_MODES: [(value: String, title: String)] = [
         ("system", "System Default"),
         ("light", "Light"),
         ("dark", "Dark")
+    ]
+
+    public static let SUPPORTED_NODELIST_FREQUENCIES: [(value: String, title: String)] = [
+        ("daily", "Daily"),
+        ("weekly", "Weekly"),
+        ("manual", "Manual")
     ]
 
     public static let SUPPORTED_CODEPAGES: [(value: String, title: String)] = [
@@ -72,6 +81,7 @@ public class SettingsHelper {
         case originTooLong
         case tearlineTooLong
         case badMaxMsgNumber
+        case badNodelistURL
     }
 
     /// Keys of settings for accessing user defaults
@@ -102,6 +112,9 @@ public class SettingsHelper {
         static let useFixedWidthFont = "useFixedWidthFont"
         static let appearanceMode = "appearanceMode"
         static let maxMsgNumber = "maxMessagesNumber"
+        static let nodelistEnabled = "nodelistEnabled"
+        static let nodelistUpdateFrequency = "nodelistUpdateFrequency"
+        static let nodelistURL = "nodelistURL"
     }
 
     /// Unvalidated editable settings model for binding with UI forms.
@@ -132,6 +145,9 @@ public class SettingsHelper {
         var useFixedWidthFont: Bool
         var appearanceMode: String
         var maxMsgNumber: String
+        var nodelistEnabled: Bool
+        var nodelistUpdateFrequency: String
+        var nodelistURL: String
 
         public static func defaults() -> RawSettings {
             return RawSettings(
@@ -160,7 +176,10 @@ public class SettingsHelper {
                 fontSize: DEFAULT_FONT_SIZE,
                 useFixedWidthFont: false,
                 appearanceMode: DEFAULT_APPEARANCE_MODE,
-                maxMsgNumber: String(DEFAULT_MAX_MESSAGES)
+                maxMsgNumber: String(DEFAULT_MAX_MESSAGES),
+                nodelistEnabled: DEFAULT_NODELIST_ENABLED,
+                nodelistUpdateFrequency: DEFAULT_NODELIST_UPDATE_FREQUENCY,
+                nodelistURL: DEFAULT_NODELIST_URL
             )
         }
     }
@@ -223,6 +242,14 @@ public class SettingsHelper {
 
         let ndlStr = defaults.string(forKey: Keys.ndlAttrs) ?? DEFAULT_NODELIST_ATTRS
         let autoPollTimesStr = defaults.string(forKey: Keys.autoPollTimes) ?? DEFAULT_AUTO_POLL_TIMES_STRING
+        let nodelistFreqRaw = (defaults.string(forKey: Keys.nodelistUpdateFrequency) ?? DEFAULT_NODELIST_UPDATE_FREQUENCY)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let nodelistFreq = (nodelistFreqRaw == "daily" || nodelistFreqRaw == "weekly" || nodelistFreqRaw == "manual")
+            ? nodelistFreqRaw
+            : DEFAULT_NODELIST_UPDATE_FREQUENCY
+        let nodelistURLRaw = (defaults.string(forKey: Keys.nodelistURL) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let nodelistURLStr = nodelistURLRaw.isEmpty ? DEFAULT_NODELIST_URL : nodelistURLRaw
 
         return RawSettings(
             sysopName: defaults.string(forKey: Keys.sysopName) ?? "",
@@ -250,7 +277,10 @@ public class SettingsHelper {
             fontSize: fontSizeVal,
             useFixedWidthFont: readBool(from: defaults, forKey: Keys.useFixedWidthFont, defaultValue: false),
             appearanceMode: defaults.string(forKey: Keys.appearanceMode) ?? DEFAULT_APPEARANCE_MODE,
-            maxMsgNumber: maxMsgStr
+            maxMsgNumber: maxMsgStr,
+            nodelistEnabled: readBool(from: defaults, forKey: Keys.nodelistEnabled, defaultValue: DEFAULT_NODELIST_ENABLED),
+            nodelistUpdateFrequency: nodelistFreq,
+            nodelistURL: nodelistURLStr
         )
     }
 
@@ -394,6 +424,24 @@ public class SettingsHelper {
             throw SettingsError.badMaxMsgNumber
         }
 
+        settings.nodelistEnabled = raw.nodelistEnabled
+        let normalizedNodelistFreq = raw.nodelistUpdateFrequency.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if normalizedNodelistFreq == "daily" || normalizedNodelistFreq == "weekly" || normalizedNodelistFreq == "manual" {
+            settings.nodelistUpdateFrequency = normalizedNodelistFreq
+        } else {
+            settings.nodelistUpdateFrequency = DEFAULT_NODELIST_UPDATE_FREQUENCY
+        }
+        let trimmedNodelistURL = raw.nodelistURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveNodelistURL = trimmedNodelistURL.isEmpty ? DEFAULT_NODELIST_URL : trimmedNodelistURL
+        if let parsedURL = URL(string: effectiveNodelistURL),
+           let scheme = parsedURL.scheme?.lowercased(),
+           (scheme == "http" || scheme == "https"),
+           parsedURL.host != nil {
+            settings.nodelistURL = effectiveNodelistURL
+        } else {
+            throw SettingsError.badNodelistURL
+        }
+
         return settings
     }
 
@@ -432,6 +480,40 @@ public class SettingsHelper {
                 current.fontSize = validSize
                 current.useFixedWidthFont = useFixedWidthFont
                 current.appearanceMode = finalAppearance
+                GlobalSettings.instance.settings = current
+            } else {
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: GlobalSettings.settingsChangedNotification, object: nil)
+                }
+            }
+        }
+    }
+
+    /// Persists nodelist preferences immediately so enabling/updating the nodelist works right away,
+    /// even if FidoNet node settings are not yet completely configured.
+    public static func persistNodelistPreferences(
+        enabled: Bool,
+        frequency: String,
+        url: String,
+        to defaults: UserDefaults = .standard
+    ) {
+        let normalizedFreq = frequency.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let finalFreq = (normalizedFreq == "daily" || normalizedFreq == "weekly" || normalizedFreq == "manual")
+            ? normalizedFreq
+            : DEFAULT_NODELIST_UPDATE_FREQUENCY
+        let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalURL = trimmedURL.isEmpty ? DEFAULT_NODELIST_URL : trimmedURL
+
+        defaults.set(enabled, forKey: Keys.nodelistEnabled)
+        defaults.set(finalFreq, forKey: Keys.nodelistUpdateFrequency)
+        defaults.set(finalURL, forKey: Keys.nodelistURL)
+        defaults.synchronize()
+
+        if defaults === UserDefaults.standard {
+            if let current = GlobalSettings.instance.settings {
+                current.nodelistEnabled = enabled
+                current.nodelistUpdateFrequency = finalFreq
+                current.nodelistURL = finalURL
                 GlobalSettings.instance.settings = current
             } else {
                 DispatchQueue.main.async {
@@ -483,6 +565,16 @@ public class SettingsHelper {
         )
         let maxMsg = raw.maxMsgNumber.trimmingCharacters(in: .whitespacesAndNewlines)
         defaults.set(maxMsg.isEmpty ? String(DEFAULT_MAX_MESSAGES) : maxMsg, forKey: Keys.maxMsgNumber)
+        defaults.set(raw.nodelistEnabled, forKey: Keys.nodelistEnabled)
+        let normalizedFreq = raw.nodelistUpdateFrequency.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        defaults.set(
+            (normalizedFreq == "daily" || normalizedFreq == "weekly" || normalizedFreq == "manual")
+                ? normalizedFreq
+                : DEFAULT_NODELIST_UPDATE_FREQUENCY,
+            forKey: Keys.nodelistUpdateFrequency
+        )
+        let nodelistURL = raw.nodelistURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        defaults.set(nodelistURL.isEmpty ? DEFAULT_NODELIST_URL : nodelistURL, forKey: Keys.nodelistURL)
         defaults.synchronize()
     }
 
@@ -542,6 +634,8 @@ public class SettingsHelper {
             return NSLocalizedString("Tearline must be not longer than 64 symbols", comment: "")
         case .badMaxMsgNumber:
             return NSLocalizedString("Incorrect value of default maximum messages number", comment: "")
+        case .badNodelistURL:
+            return NSLocalizedString("Invalid nodelist URL (must start with http:// or https://)", comment: "")
         }
     }
 }
