@@ -25,16 +25,16 @@ on:
         default: true
         type: boolean
       runner:
-        description: "GitHub macOS runner image (Apple Silicon macos-26 is fastest)"
+        description: "GitHub macOS runner image (macos-26-intel avoids arm64 queue delays)"
         required: false
-        default: "macos-26"
+        default: "macos-26-intel"
         type: choice
         options:
+          - macos-26-intel
+          - macos-15-intel
           - macos-26
           - macos-15
           - macos-latest
-          - macos-26-intel
-          - macos-15-intel
   push:
     branches:
       - master
@@ -57,7 +57,7 @@ jobs:
   test:
     name: Run Unit Tests
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || vars.MACOS_RUNNER || 'macos-26-intel' }}
     timeout-minutes: 20
     concurrency:
       group: ${{ github.workflow }}-test-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
@@ -113,7 +113,7 @@ jobs:
 
   build-ipa:
     name: Build Aftershock IPA
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || vars.MACOS_RUNNER || 'macos-26-intel' }}
     timeout-minutes: 20
     concurrency:
       group: ${{ github.workflow }}-build-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}

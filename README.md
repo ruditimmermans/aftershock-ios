@@ -24,7 +24,7 @@ Then select **AfterShock** to install and receive future updates directly inside
 
 ## Building an IPA via GitHub Actions
 
-This repository includes [`.github/workflows/build-ipa.yml`](.github/workflows/build-ipa.yml) (running in parallel on Apple Silicon **`macos-26`** runners by default) to build an installable `.ipa` directly on GitHub:
+This repository includes [`.github/workflows/build-ipa.yml`](.github/workflows/build-ipa.yml) (running in parallel on **`macos-26-intel`** runners by default, overridable via the `MACOS_RUNNER` repository variable) to build an installable `.ipa` directly on GitHub:
 
 1. Open your repository on GitHub and go to **Actions → Build iOS IPA**.
 2. Click **Run workflow** and choose:
@@ -33,7 +33,7 @@ This repository includes [`.github/workflows/build-ipa.yml`](.github/workflows/b
      - `unsigned` *(default)* — requires **no** Apple Developer certificates or secrets; produces `Aftershock-<version>-unsigned.ipa` ready to sideload with AltStore, SideStore, Sideloadly, or TrollStore.
      - `signed` — builds a signed `.ipa` using the repository secrets below.
    - **Run tests**: `true` (default) to run XCTest unit tests on iOS Simulator in parallel with the IPA build before releasing.
-   - **Runner**: `macos-26` (Apple Silicon, default and fastest), or optionally `macos-15`, `macos-latest`, `macos-26-intel`, or `macos-15-intel`.
+   - **Runner**: `macos-26-intel` (default, avoids GitHub Actions `arm64` runner queue delays), or optionally `macos-15-intel`, `macos-26`, `macos-15`, or `macos-latest`. You can also set a `MACOS_RUNNER` Actions repository variable to override the default runner for `push`/`pull_request` runs without committing a workflow change.
 3. When the workflow completes, the `.ipa` is automatically published as a new entry in the repository's **Releases** section (and also available in the workflow run's **Artifacts**; `Release` builds on `master`/`main` or `v*` tags also update `apps.json` — including `versions`, `releaseChannels`, and release `news` — for BariStore automatically).
 
 ### Optional Secrets for Signed IPA Builds (`signing_mode: signed`)
