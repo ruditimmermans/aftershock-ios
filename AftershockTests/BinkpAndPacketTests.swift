@@ -1302,6 +1302,15 @@ class BinkpAndPacketTests: XCTestCase {
         XCTAssertEqual(storage.addMessages(prunedMsgs, maxMessagesPerArea: 2), 3)
         XCTAssertEqual(storage.getMessages(inArea: "PRUNE.ECHO").map { $0.subject }, ["P3", "P2"])
 
+        let detailedPrunedMsgs = [
+            makeMsg(area: "PRUNE.DETAILED", subject: "D1", date: tOld, msgId: "2:292/100 00000034"),
+            makeMsg(area: "PRUNE.DETAILED", subject: "D3", date: tNew, msgId: "2:292/100 00000036"),
+            makeMsg(area: "PRUNE.DETAILED", subject: "D2", date: tMid, msgId: "2:292/100 00000035")
+        ]
+        let detailedResult = storage.addMessagesDetailed(detailedPrunedMsgs, maxMessagesPerArea: 2)
+        XCTAssertEqual(detailedResult.insertedCount, 3)
+        XCTAssertEqual(Set(detailedResult.keptMessages.map { $0.subject }), Set(["D3", "D2"]))
+
         // Legacy oldest-first JSON already persisted on disk must be sorted newest-first on load
         let legacyArea = "LEGACY.ECHO"
         let legacyHash = FidoCrypto.encodeHex(FidoCrypto.md5(Data(legacyArea.utf8)))
