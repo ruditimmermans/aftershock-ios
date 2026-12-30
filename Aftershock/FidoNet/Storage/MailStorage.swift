@@ -527,12 +527,22 @@ public class MailStorage {
         }
     }
 
+    public struct MessageInsertResult {
+        public let insertedCount: Int
+        public let keptMessages: [StoredMessage]
+
+        public init(insertedCount: Int, keptMessages: [StoredMessage]) {
+            self.insertedCount = insertedCount
+            self.keptMessages = keptMessages
+        }
+    }
+
     /// Inserts messages into an area with deduplication and max-messages pruning.
     /// Duplicate echo-mails are moved into the dedicated `DUPLICATES` folder.
     /// Returns the number of newly inserted (non-duplicate) messages.
     @discardableResult
     public func addMessages(_ newMessages: [StoredMessage], maxMessagesPerArea: Int = SettingsHelper.DEFAULT_MAX_MESSAGES) -> Int {
-        return addMessagesReturningInserted(newMessages, maxMessagesPerArea: maxMessagesPerArea).count
+        return addMessagesDetailed(newMessages, maxMessagesPerArea: maxMessagesPerArea).insertedCount
     }
 
     /// Inserts messages into an area with deduplication and max-messages pruning.
@@ -540,9 +550,21 @@ public class MailStorage {
     /// Returns the newly inserted (non-duplicate) messages that were kept in storage.
     @discardableResult
     public func addMessagesReturningInserted(_ newMessages: [StoredMessage], maxMessagesPerArea: Int = SettingsHelper.DEFAULT_MAX_MESSAGES) -> [StoredMessage] {
-        guard !newMessages.isEmpty else { return [] }
+        return addMessagesDetailed(newMessages, maxMessagesPerArea: maxMessagesPerArea).keptMessages
+    }
 
-        var insertedMessages = [StoredMessage]()
+    /// Inserts messages into an area with deduplication and max-messages pruning.
+    /// Duplicate echo-mails are moved into the dedicated `DUPLICATES` folder.
+    /// Returns both the count of newly inserted (non-duplicate) messages and the subset
+    /// of those messages kept in storage after `maxMessagesPerArea` pruning.
+    @discardableResult
+    public func addMessagesDetailed(_ newMessages: [StoredMessage], maxMessagesPerArea: Int = SettingsHelper.DEFAULT_MAX_MESSAGES) -> MessageInsertResult {
+        guard !newMessages.isEmpty else {
+            return MessageInsertResult(insertedCount: 0, keptMessages: [])
+        }
+
+        var insertedTotal = 0
+        var keptMessages = [StoredMessage]()
         var movedDuplicatesCount = 0
         var singleChangedArea: String?
         accessQueue.sync {
@@ -606,6 +628,7 @@ public class MailStorage {
                 }
 
                 if !addedInArea.isEmpty {
+                    let addedCount = addedInArea.count
                     existing = sortMessagesNewestFirst(existing)
                     if maxMessagesPerArea > 0 && existing.count > maxMessagesPerArea {
                         existing = Array(existing.prefix(maxMessagesPerArea))
@@ -615,7 +638,8 @@ public class MailStorage {
                     cachedMessagesByArea[areaTag] = existing
                     deletedAreas.remove(areaTag)
                     dirtyAreas.insert(areaTag)
-                    insertedMessages.append(contentsOf: addedInArea)
+                    insertedTotal += addedCount
+                    keptMessages.append(contentsOf: addedInArea)
                 }
 
                 updateAreaMetadata(&areas, tag: areaTag, messages: existing)
@@ -641,8 +665,8 @@ public class MailStorage {
 
         flushPendingWrites()
 
-        if !insertedMessages.isEmpty || movedDuplicatesCount > 0 {
-            if insertedMessages.isEmpty && movedDuplicatesCount > 0 {
+        if insertedTotal > 0 || movedDuplicatesCount > 0 {
+            if insertedTotal == 0 && movedDuplicatesCount > 0 {
                 postUpdateNotification(areaTag: MailStorage.duplicateEchomailTag)
             } else if movedDuplicatesCount > 0 {
                 postUpdateNotification(areaTag: nil)
@@ -650,7 +674,7 @@ public class MailStorage {
                 postUpdateNotification(areaTag: singleChangedArea)
             }
         }
-        return insertedMessages
+        return MessageInsertResult(insertedCount: insertedTotal, keptMessages: keptMessages)
     }
 
     public func markMessageRead(id: String, inArea tag: String) {

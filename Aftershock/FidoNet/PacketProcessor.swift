@@ -225,10 +225,10 @@ public class PacketProcessor {
                 toStore.append(stored)
             }
 
-            let inserted = storage.addMessagesReturningInserted(toStore, maxMessagesPerArea: maxMessages)
-            summary.tossedMessages.append(contentsOf: inserted)
-            summary.messagesTossed += inserted.count
-            summary.duplicatesSkipped += max(0, toStore.count - inserted.count)
+            let insertResult = storage.addMessagesDetailed(toStore, maxMessagesPerArea: maxMessages)
+            summary.tossedMessages.append(contentsOf: insertResult.keptMessages)
+            summary.messagesTossed += insertResult.insertedCount
+            summary.duplicatesSkipped += max(0, toStore.count - insertResult.insertedCount)
             return true
         } catch {
             logger("Tosser: invalid packet \(sourceName): \(error.localizedDescription)")
