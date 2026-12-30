@@ -1734,5 +1734,170 @@ class BinkpAndPacketTests: XCTestCase {
         XCTAssertTrue(fallbackRaw.notifyNetmailEnabled)
         XCTAssertEqual(fallbackRaw.notifyEchomailMode, "personal")
     }
+
+    // MARK: - TZUTC Timezone Conversion & Received Date Tests
+
+    func testTZUTCKludgeParsingVariants() {
+        XCTAssertEqual(FidoPacket.parseTZUTC("0100")?.secondsFromGMT(), 3600)
+        XCTAssertEqual(FidoPacket.parseTZUTC("+0200")?.secondsFromGMT(), 7200)
+        XCTAssertEqual(FidoPacket.parseTZUTC("-0500")?.secondsFromGMT(), -18000)
+        XCTAssertEqual(FidoPacket.parseTZUTC("-0800")?.secondsFromGMT(), -28800)
+        XCTAssertEqual(FidoPacket.parseTZUTC("0000")?.secondsFromGMT(), 0)
+        XCTAssertEqual(FidoPacket.parseTZUTC("-0000")?.secondsFromGMT(), 0)
+        XCTAssertEqual(FidoPacket.parseTZUTC("-0330")?.secondsFromGMT(), -12600)
+        XCTAssertEqual(FidoPacket.parseTZUTC("0530")?.secondsFromGMT(), 19800)
+        XCTAssertEqual(FidoPacket.parseTZUTC("-05:00")?.secondsFromGMT(), -18000)
+        XCTAssertEqual(FidoPacket.parseTZUTC("+05:30")?.secondsFromGMT(), 19800)
+        XCTAssertEqual(FidoPacket.parseTZUTC("-500")?.secondsFromGMT(), -18000)
+        XCTAssertEqual(FidoPacket.parseTZUTC("-0500 (EST)")?.secondsFromGMT(), -18000)
+        XCTAssertEqual(FidoPacket.parseTZUTC("0")?.secondsFromGMT(), 0)
+        XCTAssertEqual(FidoPacket.parseTZUTC("-5")?.secondsFromGMT(), -18000)
+
+        XCTAssertNil(FidoPacket.parseTZUTC(""))
+        XCTAssertNil(FidoPacket.parseTZUTC("UTC"))
+        XCTAssertNil(FidoPacket.parseTZUTC("9999"))
+        XCTAssertNil(FidoPacket.parseTZUTC("-1500"))
+        XCTAssertNil(FidoPacket.parseTZUTC("+1500"))
+        XCTAssertNil(FidoPacket.parseTZUTC("0160"))
+        XCTAssertNil(FidoPacket.parseTZUTC("-05:99"))
+        XCTAssertNil(FidoPacket.parseTZUTC("12:34:56"))
+
+        XCTAssertEqual(
+            FidoPacket.parseTZUTC(fromKludges: ["MSGID: 1:123/456 00000001", "TZUTC: -0500"])?.secondsFromGMT(),
+            -18000
+        )
+        XCTAssertEqual(
+            FidoPacket.parseTZUTC(fromKludges: ["\u{01}TZUTC: 0100"])?.secondsFromGMT(),
+            3600
+        )
+        XCTAssertEqual(
+            FidoPacket.parseTZUTC(fromKludges: ["TZUTCINFO: ignored", "tzutc: -0800"])?.secondsFromGMT(),
+            -28800
+        )
+        XCTAssertNil(FidoPacket.parseTZUTC(fromKludges: ["TZUTCINFO: -0500", "PID: GoldED"]))
+    }
+
+    func testInboundEchomailFromUSAWithTZUTCAndReceivedDate() throws {
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let processor = PacketProcessor(storage: storage, logger: { _ in })
+
+        let usOrig = try FTNAddress(address: "1:123/456")
+        let euOrig = try FTNAddress(address: "2:292/854")
+        let dest = try FTNAddress(address: "2:292/854.1")
+
+        // US author writes at 29 Dec 26 21:00:00 EST (-0500) -> 30 Dec 26 02:00:00 UTC -> 30 Dec 26 03:00:00 CET
+        let usMessage = FidoPackedMessage(
+            origAddress: usOrig,
+            destAddress: dest,
+            dateString: "29 Dec 26  21:00:00",
+            toName: "All",
+            fromName: "US Sysop",
+            subject: "Evening from USA",
+            areaTag: "FIDOTEST",
+            body: "Hello from New York!",
+            kludges: ["MSGID: 1:123/456 aaaa0001", "TZUTC: -0500"],
+            msgId: "1:123/456 aaaa0001",
+            charset: .utf8
+        )
+
+        // European author writes earlier at 30 Dec 26 01:00:00 CET (0100) -> 30 Dec 26 00:00:00 UTC
+        let euMessage = FidoPackedMessage(
+            origAddress: euOrig,
+            destAddress: dest,
+            dateString: "30 Dec 26  01:00:00",
+            toName: "All",
+            fromName: "EU Sysop",
+            subject: "Night from Belgium",
+            areaTag: "FIDOTEST",
+            body: "Hello from Brussels!",
+            kludges: ["MSGID: 2:292/854 bbbb0002", "TZUTC: 0100"],
+            msgId: "2:292/854 bbbb0002",
+            charset: .utf8
+        )
+
+        let packetData = FidoPacket(
+            header: FidoPacketHeader(origAddress: euOrig, destAddress: dest),
+            messages: [euMessage, usMessage]
+        ).serialize(codepage: .utf8)
+
+        let beforeToss = Date()
+        _ = try storage.saveInboundFile(data: packetData, filename: "us_tzutc.pkt")
+        let summary = processor.processInboundDirectory(settings: nil)
+        let afterToss = Date()
+        XCTAssertEqual(summary.messagesTossed, 2)
+
+        let stored = storage.getMessages(inArea: "FIDOTEST")
+        XCTAssertEqual(stored.count, 2)
+
+        // US message (02:00 UTC) is 2 hours newer than EU message (00:00 UTC), so it must sort first
+        XCTAssertEqual(stored[0].subject, "Evening from USA")
+        XCTAssertEqual(stored[1].subject, "Night from Belgium")
+
+        var utcCal = Calendar(identifier: .gregorian)
+        utcCal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let expectedUSDate = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 2, minute: 0, second: 0))!
+        let expectedEUDate = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 0, minute: 0, second: 0))!
+
+        XCTAssertEqual(stored[0].date.timeIntervalSince1970, expectedUSDate.timeIntervalSince1970, accuracy: 1.0)
+        XCTAssertEqual(stored[1].date.timeIntervalSince1970, expectedEUDate.timeIntervalSince1970, accuracy: 1.0)
+
+        // In Belgium (CET, UTC+1), the US message written at 21:00 EST on Dec 29 is Dec 30 03:00 (today)
+        var cetCal = Calendar(identifier: .gregorian)
+        cetCal.timeZone = TimeZone(secondsFromGMT: 3600)!
+        let usCompsCET = cetCal.dateComponents([.year, .month, .day, .hour, .minute], from: stored[0].date)
+        XCTAssertEqual(usCompsCET.year, 2026)
+        XCTAssertEqual(usCompsCET.month, 12)
+        XCTAssertEqual(usCompsCET.day, 30)
+        XCTAssertEqual(usCompsCET.hour, 3)
+        XCTAssertEqual(usCompsCET.minute, 0)
+
+        // Arrival timestamp (receivedDate) must be recorded when tossed
+        let receivedDate = try XCTUnwrap(stored[0].receivedDate)
+        XCTAssertGreaterThanOrEqual(receivedDate.timeIntervalSince1970, beforeToss.timeIntervalSince1970 - 1.0)
+        XCTAssertLessThanOrEqual(receivedDate.timeIntervalSince1970, afterToss.timeIntervalSince1970 + 1.0)
+
+        // Tossing the same packet again preserves receivedDate on duplicate copies
+        _ = try storage.saveInboundFile(data: packetData, filename: "us_tzutc_dup.pkt")
+        _ = processor.processInboundDirectory(settings: nil)
+        let dupes = storage.getMessages(inArea: MailStorage.duplicateEchomailTag)
+        XCTAssertEqual(dupes.count, 2)
+        XCTAssertNotNil(dupes.first?.receivedDate)
+    }
+
+    func testLegacyStoredMessagesNormalizedWithTZUTCOnReload() throws {
+        var utcCal = Calendar(identifier: .gregorian)
+        utcCal.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        // Simulate a legacy stored US echomail parsed without TZUTC in CET (stored 6 hours too early)
+        let wrongLegacyDate = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 20, minute: 0, second: 0))!
+        let expectedCorrectedDate = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 2, minute: 0, second: 0))!
+
+        let initialStorage = MailStorage(rootDirectory: tempRoot)
+        let legacyMsg = StoredMessage(
+            areaTag: "FIDOTEST",
+            fromName: "US Sysop",
+            toName: "All",
+            fromAddress: "1:123/456",
+            toAddress: "2:292/854.1",
+            subject: "Legacy US Message",
+            date: wrongLegacyDate,
+            dateString: "29 Dec 26  21:00:00",
+            receivedDate: nil,
+            body: "Written before TZUTC fix",
+            kludges: ["MSGID: 1:123/456 cccc0003", "TZUTC: -0500"],
+            msgId: "1:123/456 cccc0003",
+            replyId: nil
+        )
+        _ = initialStorage.addMessages([legacyMsg])
+
+        // Re-open MailStorage from disk: legacy stored message date must be normalized using TZUTC
+        let reloadedStorage = MailStorage(rootDirectory: tempRoot)
+        let loaded = reloadedStorage.getMessages(inArea: "FIDOTEST")
+        XCTAssertEqual(loaded.count, 1)
+        XCTAssertEqual(loaded[0].date.timeIntervalSince1970, expectedCorrectedDate.timeIntervalSince1970, accuracy: 1.0)
+        XCTAssertNil(loaded[0].receivedDate)
+        reloadedStorage.flushPendingWrites()
+    }
 }
+
 

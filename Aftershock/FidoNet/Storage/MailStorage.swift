@@ -19,6 +19,7 @@ public struct StoredMessage: Codable, Equatable {
     public let subject: String
     public let date: Date
     public let dateString: String
+    public let receivedDate: Date?
     public let body: String
     public let kludges: [String]
     public let msgId: String?
@@ -39,6 +40,7 @@ public struct StoredMessage: Codable, Equatable {
         subject: String,
         date: Date,
         dateString: String,
+        receivedDate: Date? = nil,
         body: String,
         kludges: [String],
         msgId: String?,
@@ -58,6 +60,7 @@ public struct StoredMessage: Codable, Equatable {
         self.subject = subject
         self.date = date
         self.dateString = dateString
+        self.receivedDate = receivedDate
         self.body = body
         self.kludges = kludges
         self.msgId = msgId
@@ -250,6 +253,7 @@ public class MailStorage {
                             subject: msg.subject,
                             date: msg.date,
                             dateString: msg.dateString,
+                            receivedDate: msg.receivedDate,
                             body: msg.body,
                             kludges: msg.kludges,
                             msgId: msg.msgId,
@@ -613,6 +617,7 @@ public class MailStorage {
                                 subject: msg.subject,
                                 date: msg.date,
                                 dateString: msg.dateString,
+                                receivedDate: msg.receivedDate,
                                 body: msg.body,
                                 kludges: msg.kludges,
                                 msgId: msg.msgId,
@@ -863,8 +868,50 @@ public class MailStorage {
             cachedMessagesByArea[upper] = []
             return []
         }
-        let sorted = sortMessagesNewestFirst(messages)
+
+        var anyNormalized = false
+        let normalizedMessages = messages.map { msg -> StoredMessage in
+            guard !msg.isOutbound,
+                  let tz = FidoPacket.parseTZUTC(fromKludges: msg.kludges),
+                  let correctedDate = FidoPacket.parseFTS1Date(msg.dateString, timeZone: tz),
+                  abs(correctedDate.timeIntervalSince(msg.date)) >= 60.0 else {
+                return msg
+            }
+            anyNormalized = true
+            return StoredMessage(
+                id: msg.id,
+                areaTag: msg.areaTag,
+                originalAreaTag: msg.originalAreaTag,
+                fromName: msg.fromName,
+                toName: msg.toName,
+                fromAddress: msg.fromAddress,
+                toAddress: msg.toAddress,
+                subject: msg.subject,
+                date: correctedDate,
+                dateString: msg.dateString,
+                receivedDate: msg.receivedDate,
+                body: msg.body,
+                kludges: msg.kludges,
+                msgId: msg.msgId,
+                replyId: msg.replyId,
+                isRead: msg.isRead,
+                isOutbound: msg.isOutbound,
+                isSent: msg.isSent,
+                attributesRaw: msg.attributesRaw
+            )
+        }
+
+        let sorted = sortMessagesNewestFirst(normalizedMessages)
         cachedMessagesByArea[upper] = sorted
+        if anyNormalized {
+            dirtyAreas.insert(upper)
+            if var areas = cachedAreas {
+                updateAreaMetadata(&areas, tag: upper, messages: sorted)
+                cachedAreas = sortAreas(areas)
+                areasMetadataDirty = true
+            }
+            scheduleAsyncPersistence()
+        }
         return sorted
     }
 

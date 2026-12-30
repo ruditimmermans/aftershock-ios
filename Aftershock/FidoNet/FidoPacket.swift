@@ -305,7 +305,8 @@ public struct FidoPacket {
                 defaultDest: FTNAddress(zone: header.destAddress.zone, net: msgDestNet, node: msgDestNode, point: 0)
             )
 
-            let parsedDate = parseFTS1Date(dateStr) ?? headerDate
+            let messageTimeZone = parseTZUTC(fromKludges: parsedBody.kludges)
+            let parsedDate = parseFTS1Date(dateStr, timeZone: messageTimeZone) ?? headerDate
 
             let message = FidoPackedMessage(
                 origAddress: parsedBody.origAddress,
@@ -338,7 +339,8 @@ public struct FidoPacket {
     /// Serializes this packet as a compliant FSC-0039 Type 2+ `.pkt` binary payload.
     public func serialize(codepage: FidoCodepage = .cp437, replaceRussianN: Bool = false) -> Data {
         var data = Data()
-        let cal = Calendar(identifier: .gregorian)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone.current
         let comps = cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: header.date)
 
         let year = UInt16(clamping: comps.year ?? 2026)
@@ -709,12 +711,14 @@ public struct FidoPacket {
     private static let gregorianCalendar = Calendar(identifier: .gregorian)
     private static let fts1DateFormatters: [DateFormatter] = {
         let formats = [
-            "dd MMM yy  HH:mm:ss",
             "dd MMM yy HH:mm:ss",
-            "dd MMM yyyy  HH:mm:ss",
             "dd MMM yyyy HH:mm:ss",
+            "EEE dd MMM yy HH:mm:ss",
             "EEE dd MMM yy HH:mm",
-            "dd MMM yy  HH:mm"
+            "EEE dd MMM yyyy HH:mm:ss",
+            "EEE dd MMM yyyy HH:mm",
+            "dd MMM yy HH:mm",
+            "dd MMM yyyy HH:mm"
         ]
         let posixLocale = Locale(identifier: "en_US_POSIX")
         let cal = Calendar(identifier: .gregorian)
@@ -728,8 +732,8 @@ public struct FidoPacket {
     }()
 
     /// Formats a Date into FTS-0001 `"DD Mon YY  HH:MM:SS"` (19 ASCII characters).
-    public static func formatFTS1Date(_ date: Date) -> String {
-        let comps = gregorianCalendar.dateComponents(in: TimeZone.current, from: date)
+    public static func formatFTS1Date(_ date: Date, timeZone: TimeZone = .current) -> String {
+        let comps = gregorianCalendar.dateComponents(in: timeZone, from: date)
         let day = comps.day ?? 1
         let monthIdx = max(0, min(11, (comps.month ?? 1) - 1))
         let year2 = (comps.year ?? 2026) % 100
@@ -740,20 +744,120 @@ public struct FidoPacket {
     }
 
     /// Parses FTS-0001 date strings (e.g. `"29 Dec 26  09:46:00"` or `"Tue 29 Dec 26 09:46"`).
-    public static func parseFTS1Date(_ string: String) -> Date? {
+    /// When `timeZone` is provided (for example from a `\x01TZUTC:` kludge), the date string is
+    /// interpreted in the sender's timezone and returned as the corresponding absolute `Date`.
+    public static func parseFTS1Date(_ string: String, timeZone: TimeZone? = nil) -> Date? {
+        let normalized = string
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        guard !normalized.isEmpty else { return nil }
+
+        let effectiveTimeZone = timeZone ?? TimeZone.current
         dateFormatterLock.lock()
         defer { dateFormatterLock.unlock() }
+        var cal = gregorianCalendar
+        cal.timeZone = effectiveTimeZone
         for formatter in fts1DateFormatters {
-            if let date = formatter.date(from: string) {
+            formatter.calendar = cal
+            formatter.timeZone = effectiveTimeZone
+            if let date = formatter.date(from: normalized) {
                 return date
             }
         }
         return nil
     }
 
+    /// Parses a FidoNet FTS-4008 `TZUTC` offset value (e.g. `0100`, `+0200`, `-0500`, `-05:00`, `-500`).
+    /// Returns a fixed-offset `TimeZone` when valid, or `nil` if malformed or out of range.
+    public static func parseTZUTC(_ raw: String) -> TimeZone? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let firstToken = trimmed.split(whereSeparator: { $0.isWhitespace }).first else {
+            return nil
+        }
+
+        var token = firstToken
+        var sign = 1
+        if token.hasPrefix("-") {
+            sign = -1
+            token = token.dropFirst()
+        } else if token.hasPrefix("+") {
+            token = token.dropFirst()
+        }
+        guard !token.isEmpty else { return nil }
+
+        let hours: Int
+        let minutes: Int
+
+        if token.contains(":") {
+            let parts = token.split(separator: ":", omittingEmptySubsequences: false)
+            guard parts.count == 2,
+                  (1...2).contains(parts[0].count),
+                  parts[1].count == 2,
+                  parts[0].allSatisfy({ $0.isASCII && $0.isNumber }),
+                  parts[1].allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let h = Int(parts[0]),
+                  let m = Int(parts[1]) else {
+                return nil
+            }
+            hours = h
+            minutes = m
+        } else {
+            guard token.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+                return nil
+            }
+            switch token.count {
+            case 4:
+                let splitIdx = token.index(token.startIndex, offsetBy: 2)
+                guard let h = Int(token[..<splitIdx]), let m = Int(token[splitIdx...]) else { return nil }
+                hours = h
+                minutes = m
+            case 3:
+                let splitIdx = token.index(token.startIndex, offsetBy: 1)
+                guard let h = Int(token[..<splitIdx]), let m = Int(token[splitIdx...]) else { return nil }
+                hours = h
+                minutes = m
+            case 1, 2:
+                guard let h = Int(token) else { return nil }
+                hours = h
+                minutes = 0
+            default:
+                return nil
+            }
+        }
+
+        guard (0...14).contains(hours), (0...59).contains(minutes) else {
+            return nil
+        }
+        let totalSeconds = sign * (hours * 3600 + minutes * 60)
+        // Standard UTC offsets span UTC-12:00 through UTC+14:00
+        guard totalSeconds >= -12 * 3600 && totalSeconds <= 14 * 3600 else {
+            return nil
+        }
+        return TimeZone(secondsFromGMT: totalSeconds)
+    }
+
+    /// Extracts and parses the sender's `TimeZone` from FidoNet message kludge lines (`TZUTC:`).
+    public static func parseTZUTC(fromKludges kludges: [String]) -> TimeZone? {
+        for rawKludge in kludges {
+            var line = rawKludge.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.hasPrefix("\u{01}") {
+                line = String(line.dropFirst()).trimmingCharacters(in: .whitespaces)
+            }
+            let upper = line.uppercased()
+            if upper.hasPrefix("TZUTC:") || upper.hasPrefix("TZUTC ") {
+                let value = String(line.dropFirst(6))
+                if let tz = parseTZUTC(value) {
+                    return tz
+                }
+            }
+        }
+        return nil
+    }
+
     /// Formats UTC timezone offset for `\x01TZUTC:` kludge (e.g. `0100`, `-0500`).
-    public static func formatTZUTC(_ timeZone: TimeZone = .current) -> String {
-        let seconds = timeZone.secondsFromGMT()
+    public static func formatTZUTC(_ timeZone: TimeZone = .current, for date: Date = Date()) -> String {
+        let seconds = timeZone.secondsFromGMT(for: date)
         let sign = seconds < 0 ? "-" : ""
         let absSec = abs(seconds)
         let hours = absSec / 3600
@@ -768,6 +872,7 @@ public struct FidoPacket {
             return nil
         }
         var comps = DateComponents()
+        comps.timeZone = TimeZone.current
         comps.year = year
         comps.month = month
         comps.day = day

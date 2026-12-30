@@ -32,7 +32,7 @@ class AftershockTests: XCTestCase {
     }
 
     func testAboutViewControllerAndVersion() {
-        XCTAssertEqual(AboutViewController.appVersionString, "2.0")
+        XCTAssertEqual(AboutViewController.appVersionString, "2.1")
         XCTAssertEqual(AboutViewController.appDisplayName, "AfterShock IOS")
         XCTAssertEqual(
             AboutViewController.repositoryURLString,
@@ -324,4 +324,59 @@ class AftershockTests: XCTestCase {
         XCTAssertFalse(composeVC.currentBodyText.contains("\u{200B}"))
     }
 
+    func testMessageDetailDisplaysWrittenAndReceivedDatesSeparately() {
+        var utcCal = Calendar(identifier: .gregorian)
+        utcCal.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let writtenDate = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 18, minute: 30, second: 0))!
+        let arrivedDate = utcCal.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 9, minute: 15, second: 0))!
+
+        let msgWithArrival = StoredMessage(
+            areaTag: "FIDOTEST",
+            fromName: "US Sysop",
+            toName: "All",
+            fromAddress: "1:123/456",
+            toAddress: "2:292/854.1",
+            subject: "Arrived Today",
+            date: writtenDate,
+            dateString: "29 Dec 26  13:30:00",
+            receivedDate: arrivedDate,
+            body: "Hello from USA",
+            kludges: ["TZUTC: -0500"],
+            msgId: "1:123/456 dddd0004",
+            replyId: nil,
+            isRead: true
+        )
+
+        let detailVC = MessageDetailViewController(message: msgWithArrival)
+        detailVC.loadViewIfNeeded()
+
+        XCTAssertEqual(detailVC.currentDisplayedWrittenDateText, AfterShockTheme.formatHeaderDate(writtenDate))
+        XCTAssertEqual(detailVC.currentDisplayedReceivedDateText, AfterShockTheme.formatHeaderDate(arrivedDate))
+        XCTAssertNotEqual(detailVC.currentDisplayedWrittenDateText, detailVC.currentDisplayedReceivedDateText)
+
+        // Legacy messages without receivedDate fall back to displaying the written date in both rows
+        let legacyMsg = StoredMessage(
+            areaTag: "FIDOTEST",
+            fromName: "Legacy Sysop",
+            toName: "All",
+            fromAddress: "2:292/854",
+            toAddress: "2:292/854.1",
+            subject: "Legacy Message",
+            date: writtenDate,
+            dateString: "29 Dec 26  19:30:00",
+            receivedDate: nil,
+            body: "Legacy body",
+            kludges: [],
+            msgId: "2:292/854 dddd0005",
+            replyId: nil,
+            isRead: true
+        )
+        let legacyDetailVC = MessageDetailViewController(message: legacyMsg)
+        legacyDetailVC.loadViewIfNeeded()
+        XCTAssertEqual(legacyDetailVC.currentDisplayedWrittenDateText, AfterShockTheme.formatHeaderDate(writtenDate))
+        XCTAssertEqual(legacyDetailVC.currentDisplayedReceivedDateText, AfterShockTheme.formatHeaderDate(writtenDate))
+    }
+
 }
+
