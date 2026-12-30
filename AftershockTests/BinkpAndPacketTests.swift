@@ -1045,8 +1045,10 @@ class BinkpAndPacketTests: XCTestCase {
         let asyncLoadExp = expectation(description: "getMessagesAsync returns cached messages")
         storage.getMessagesAsync(inArea: "FIDOTEST") { loaded in
             XCTAssertEqual(loaded.count, 2)
-            XCTAssertEqual(loaded.first?.isRead, true)
-            XCTAssertEqual(loaded.last?.isRead, false)
+            XCTAssertEqual(loaded.first?.id, msg2.id)
+            XCTAssertEqual(loaded.first?.isRead, false)
+            XCTAssertEqual(loaded.last?.id, msg1.id)
+            XCTAssertEqual(loaded.last?.isRead, true)
             asyncLoadExp.fulfill()
         }
         wait(for: [asyncLoadExp], timeout: 2.0)
@@ -1056,7 +1058,10 @@ class BinkpAndPacketTests: XCTestCase {
         let reopened = MailStorage(rootDirectory: tempRoot)
         let persisted = reopened.getMessages(inArea: "FIDOTEST")
         XCTAssertEqual(persisted.count, 2)
-        XCTAssertEqual(persisted.first?.isRead, true)
+        XCTAssertEqual(persisted.first?.id, msg2.id)
+        XCTAssertEqual(persisted.first?.isRead, false)
+        XCTAssertEqual(persisted.last?.id, msg1.id)
+        XCTAssertEqual(persisted.last?.isRead, true)
         XCTAssertEqual(reopened.totalUnreadCounts().echoes, 1)
 
         // Verify deleteArea clears both cache and disk cleanly
@@ -1227,5 +1232,90 @@ class BinkpAndPacketTests: XCTestCase {
         XCTAssertEqual(reopened.getMessages(inArea: MailStorage.netmailTag).count, 1)
         XCTAssertEqual(reopened.getMessages(inArea: "FIDOTEST").count, 1)
         XCTAssertEqual(reopened.getMessages(inArea: "AFTERSHOCK").count, 1)
+    }
+
+    func testMessagesSortedNewestFirstAcrossAllFoldersAndPruning() throws {
+        let storage = MailStorage(rootDirectory: tempRoot)
+
+        let tOld = Date(timeIntervalSince1970: 1_700_000_100)
+        let tMid = Date(timeIntervalSince1970: 1_700_000_200)
+        let tNew = Date(timeIntervalSince1970: 1_700_000_300)
+
+        func makeMsg(area: String, subject: String, date: Date, msgId: String, isOutbound: Bool = false) -> StoredMessage {
+            return StoredMessage(
+                areaTag: area,
+                fromName: "Alice",
+                toName: "Bob",
+                fromAddress: "2:292/100",
+                toAddress: "2:292/854",
+                subject: subject,
+                date: date,
+                dateString: FidoPacket.formatFTS1Date(date),
+                body: "Body \(subject)",
+                kludges: [],
+                msgId: msgId,
+                replyId: nil,
+                isRead: false,
+                isOutbound: isOutbound,
+                isSent: isOutbound
+            )
+        }
+
+        // Insert out-of-order messages into Echomail, Netmail, and Sent Netmail
+        let echoMsgs = [
+            makeMsg(area: "FIDOTEST", subject: "Mid", date: tMid, msgId: "2:292/100 00000002"),
+            makeMsg(area: "FIDOTEST", subject: "Old", date: tOld, msgId: "2:292/100 00000001"),
+            makeMsg(area: "FIDOTEST", subject: "New", date: tNew, msgId: "2:292/100 00000003")
+        ]
+        let netMsgs = [
+            makeMsg(area: MailStorage.netmailTag, subject: "NetOld", date: tOld, msgId: "2:292/100 00000011"),
+            makeMsg(area: MailStorage.netmailTag, subject: "NetNew", date: tNew, msgId: "2:292/100 00000013"),
+            makeMsg(area: MailStorage.netmailTag, subject: "NetMid", date: tMid, msgId: "2:292/100 00000012")
+        ]
+        let sentMsgs = [
+            makeMsg(area: MailStorage.sentNetmailTag, subject: "SentOld", date: tOld, msgId: "2:292/100 00000021", isOutbound: true),
+            makeMsg(area: MailStorage.sentNetmailTag, subject: "SentNew", date: tNew, msgId: "2:292/100 00000023", isOutbound: true),
+            makeMsg(area: MailStorage.sentNetmailTag, subject: "SentMid", date: tMid, msgId: "2:292/100 00000022", isOutbound: true)
+        ]
+
+        XCTAssertEqual(storage.addMessages(echoMsgs + netMsgs + sentMsgs), 9)
+
+        XCTAssertEqual(storage.getMessages(inArea: "FIDOTEST").map { $0.subject }, ["New", "Mid", "Old"])
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.netmailTag).map { $0.subject }, ["NetNew", "NetMid", "NetOld"])
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.sentNetmailTag).map { $0.subject }, ["SentNew", "SentMid", "SentOld"])
+
+        // Area metadata lastMessageDate must track the newest message
+        XCTAssertEqual(storage.getAreas().first(where: { $0.tag == "FIDOTEST" })?.lastMessageDate, tNew)
+        XCTAssertEqual(storage.getAreas().first(where: { $0.tag == MailStorage.netmailTag })?.lastMessageDate, tNew)
+        XCTAssertEqual(storage.getAreas().first(where: { $0.tag == MailStorage.sentNetmailTag })?.lastMessageDate, tNew)
+
+        // Duplicates folder must also be sorted newest-first
+        XCTAssertEqual(storage.addMessages([echoMsgs[1], echoMsgs[2], echoMsgs[0]]), 0)
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.duplicateEchomailTag).map { $0.subject }, ["New", "Mid", "Old"])
+
+        // Retention pruning (maxMessagesPerArea) must keep the newest messages, not the oldest
+        let prunedMsgs = [
+            makeMsg(area: "PRUNE.ECHO", subject: "P1", date: tOld, msgId: "2:292/100 00000031"),
+            makeMsg(area: "PRUNE.ECHO", subject: "P3", date: tNew, msgId: "2:292/100 00000033"),
+            makeMsg(area: "PRUNE.ECHO", subject: "P2", date: tMid, msgId: "2:292/100 00000032")
+        ]
+        XCTAssertEqual(storage.addMessages(prunedMsgs, maxMessagesPerArea: 2), 3)
+        XCTAssertEqual(storage.getMessages(inArea: "PRUNE.ECHO").map { $0.subject }, ["P3", "P2"])
+
+        // Legacy oldest-first JSON already persisted on disk must be sorted newest-first on load
+        let legacyArea = "LEGACY.ECHO"
+        let legacyHash = FidoCrypto.encodeHex(FidoCrypto.md5(Data(legacyArea.utf8)))
+        let legacyURL = storage.msgbaseDirectory.appendingPathComponent("area_\(legacyHash).json")
+        let legacyEncoder = JSONEncoder()
+        legacyEncoder.dateEncodingStrategy = .iso8601
+        let legacyPayload = try legacyEncoder.encode([
+            makeMsg(area: legacyArea, subject: "LegacyOld", date: tOld, msgId: "2:292/100 00000041"),
+            makeMsg(area: legacyArea, subject: "LegacyMid", date: tMid, msgId: "2:292/100 00000042"),
+            makeMsg(area: legacyArea, subject: "LegacyNew", date: tNew, msgId: "2:292/100 00000043")
+        ])
+        try legacyPayload.write(to: legacyURL, options: .atomic)
+
+        let freshStorage = MailStorage(rootDirectory: tempRoot)
+        XCTAssertEqual(freshStorage.getMessages(inArea: legacyArea).map { $0.subject }, ["LegacyNew", "LegacyMid", "LegacyOld"])
     }
 }
