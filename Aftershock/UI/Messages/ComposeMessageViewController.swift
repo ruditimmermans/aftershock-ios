@@ -420,8 +420,6 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
         let settings = GlobalSettings.instance.settings
         let raw: SettingsHelper.RawSettings? = settings == nil ? SettingsHelper.loadRawSettings() : nil
 
-        let uplinkAddr = settings?.uplinkFtnAddress.string4D
-            ?? (raw?.uplinkFtnAddr.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
         let newMessageHeader = FidoCodepage.normalizeForFidoNet(settings?.newMessageHeader ?? (raw?.newMessageHeader ?? ""))
         let replyHeader = FidoCodepage.normalizeForFidoNet(settings?.replyHeader ?? (raw?.replyHeader ?? ""))
         let signature = FidoCodepage.normalizeForFidoNet(settings?.signature ?? (raw?.signature ?? ""))
@@ -466,9 +464,9 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
                     toAddressField.text = recipient.displayAddress
                 }
             } else {
-                toNameField.text = isNetmail ? "Sysop" : "All"
+                toNameField.text = isNetmail ? "" : "All"
                 if isNetmail {
-                    toAddressField.text = uplinkAddr
+                    toAddressField.text = ""
                 }
             }
             if cleanSubject.lowercased().hasPrefix("fwd:") {
@@ -477,8 +475,9 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
                 subjectField.text = "Fwd: \(cleanSubject)"
             }
 
+            let sourceArea = forwarded.originalAreaTag ?? forwarded.areaTag
             var lines = [String]()
-            lines.append("* Forwarded from area '\(forwarded.areaTag)'")
+            lines.append("* Forwarded from area '\(sourceArea)'")
             lines.append("* Originally by: \(cleanFromName) (\(forwarded.fromAddress))")
             lines.append("* Originally to: \(cleanToName)")
             lines.append("* Original date: \(forwarded.dateString)")
@@ -569,9 +568,9 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
                     toAddressField.text = recipient.displayAddress
                 }
             } else {
-                toNameField.text = isNetmail ? "Sysop" : "All"
+                toNameField.text = isNetmail ? "" : "All"
                 if isNetmail {
-                    toAddressField.text = uplinkAddr
+                    toAddressField.text = ""
                 }
             }
 

@@ -306,12 +306,21 @@ class BinkpAndPacketTests: XCTestCase {
         let messages = storage.getMessages(inArea: "BENELUX.SYSOP")
         XCTAssertEqual(messages.count, 1)
         XCTAssertEqual(messages.first?.subject, "Welcome to FidoNet")
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.duplicateEchomailTag).count, 0)
 
-        // Toss the exact same bundle again: should be skipped as duplicate via MSGID
+        // Toss the exact same bundle again: duplicate echo-mail must be moved to DUPLICATES folder
         _ = try storage.saveInboundFile(data: zipData, filename: "0000fffe.mo1")
         let secondRun = processor.processInboundDirectory(settings: nil)
         XCTAssertEqual(secondRun.messagesTossed, 0)
         XCTAssertEqual(secondRun.duplicatesSkipped, 1)
+        XCTAssertEqual(storage.getMessages(inArea: "BENELUX.SYSOP").count, 1)
+
+        let duplicates = storage.getMessages(inArea: MailStorage.duplicateEchomailTag)
+        XCTAssertEqual(duplicates.count, 1)
+        XCTAssertEqual(duplicates.first?.areaTag, MailStorage.duplicateEchomailTag)
+        XCTAssertEqual(duplicates.first?.originalAreaTag, "BENELUX.SYSOP")
+        XCTAssertEqual(duplicates.first?.subject, "Welcome to FidoNet")
+        XCTAssertEqual(storage.totalUnreadCounts().echoes, 1)
     }
 
     // MARK: - Binkp Client Full Session Test (CRAM-MD5 + Upload + Download)
@@ -681,10 +690,12 @@ class BinkpAndPacketTests: XCTestCase {
         XCTAssertEqual(migratedStorage.getMessages(inArea: MailStorage.sentNetmailTag).count, 1)
         XCTAssertEqual(migratedStorage.getMessages(inArea: MailStorage.sentNetmailTag).first?.subject, "Legacy Outbound")
 
-        // Verify SENT_NETMAIL cannot be deleted and does not count as an echo area
+        // Verify SENT_NETMAIL and DUPLICATES cannot be deleted and do not count as regular echo areas
         migratedStorage.deleteArea(tag: MailStorage.sentNetmailTag)
+        migratedStorage.deleteArea(tag: MailStorage.duplicateEchomailTag)
         XCTAssertTrue(migratedStorage.getAreas().contains(where: { $0.tag == MailStorage.sentNetmailTag }))
-        XCTAssertEqual(migratedStorage.getAreas().filter { !$0.isNetmailFolder }.count, 0)
+        XCTAssertTrue(migratedStorage.getAreas().contains(where: { $0.tag == MailStorage.duplicateEchomailTag }))
+        XCTAssertEqual(migratedStorage.getAreas().filter { !$0.isSystemFolder }.count, 0)
 
         // Verify Dark Mode appearance setting persistence
         let suiteName = "AftershockAppearanceTest_\(UUID().uuidString)"
@@ -1075,5 +1086,146 @@ class BinkpAndPacketTests: XCTestCase {
             searchExp.fulfill()
         }
         wait(for: [searchExp], timeout: 2.0)
+    }
+
+    func testDeleteAllSentNetmailsAndDuplicateEchomailsFolder() throws {
+        let storage = MailStorage(rootDirectory: tempRoot)
+
+        // 1. Seed inbound Netmail and multiple Sent Netmails
+        let inboundNetmail = StoredMessage(
+            areaTag: MailStorage.netmailTag,
+            fromName: "Alice",
+            toName: "Rudi",
+            fromAddress: "2:292/100",
+            toAddress: "2:292/854.1",
+            subject: "Inbound Netmail",
+            date: Date(timeIntervalSince1970: 1_700_000_000),
+            dateString: "14 Nov 23  22:13:20",
+            body: "Hello Rudi",
+            kludges: [],
+            msgId: "2:292/100 00001001",
+            replyId: nil,
+            isRead: false
+        )
+        let sent1 = StoredMessage(
+            areaTag: MailStorage.sentNetmailTag,
+            fromName: "Rudi",
+            toName: "Alice",
+            fromAddress: "2:292/854.1",
+            toAddress: "2:292/100",
+            subject: "Sent 1",
+            date: Date(timeIntervalSince1970: 1_700_000_100),
+            dateString: "14 Nov 23  22:15:00",
+            body: "Reply 1",
+            kludges: [],
+            msgId: "2:292/854.1 00001002",
+            replyId: nil,
+            isRead: true,
+            isOutbound: true,
+            isSent: true
+        )
+        let sent2 = StoredMessage(
+            areaTag: MailStorage.sentNetmailTag,
+            fromName: "Rudi",
+            toName: "Bob",
+            fromAddress: "2:292/854.1",
+            toAddress: "2:292/101",
+            subject: "Sent 2",
+            date: Date(timeIntervalSince1970: 1_700_000_200),
+            dateString: "14 Nov 23  22:16:40",
+            body: "Reply 2",
+            kludges: [],
+            msgId: "2:292/854.1 00001003",
+            replyId: nil,
+            isRead: true,
+            isOutbound: true,
+            isSent: true
+        )
+        XCTAssertEqual(storage.addMessages([inboundNetmail, sent1, sent2]), 3)
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.sentNetmailTag).count, 2)
+
+        // Duplicate Netmail must NOT be moved to the echo-mail DUPLICATES folder
+        XCTAssertEqual(storage.addMessages([inboundNetmail]), 0)
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.duplicateEchomailTag).count, 0)
+
+        // Delete all sent netmails at once; inbound Netmail and SENT_NETMAIL folder must remain
+        let deletedSent = storage.deleteAllMessages(inArea: MailStorage.sentNetmailTag)
+        XCTAssertEqual(deletedSent, 2)
+        XCTAssertTrue(storage.getMessages(inArea: MailStorage.sentNetmailTag).isEmpty)
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.netmailTag).count, 1)
+        XCTAssertEqual(storage.getAreas().first(where: { $0.isSentNetmail })?.totalCount, 0)
+        storage.flushPendingWrites()
+
+        // 2. Duplicate echo-mails (including normalized MSGID variants) must move to DUPLICATES
+        let echoOriginal = StoredMessage(
+            areaTag: "FIDOTEST",
+            fromName: "Alice",
+            toName: "All",
+            fromAddress: "2:292/100",
+            toAddress: "2:292/854",
+            subject: "Echo Subject",
+            date: Date(timeIntervalSince1970: 1_700_000_300),
+            dateString: "14 Nov 23  22:18:20",
+            body: "Echo body",
+            kludges: [],
+            msgId: "2:292/100 0000beef",
+            replyId: nil,
+            isRead: false
+        )
+        let echoDupSameMsgId = StoredMessage(
+            areaTag: "FIDOTEST",
+            fromName: "Alice",
+            toName: "All",
+            fromAddress: "2:292/100",
+            toAddress: "2:292/854",
+            subject: "Echo Subject",
+            date: Date(timeIntervalSince1970: 1_700_000_305),
+            dateString: "14 Nov 23  22:18:25",
+            body: "Echo body",
+            kludges: [],
+            msgId: "2:292/100.0@fidonet 0000BEEF",
+            replyId: nil,
+            isRead: false
+        )
+        XCTAssertEqual(storage.addMessages([echoOriginal, echoDupSameMsgId]), 1)
+        XCTAssertEqual(storage.getMessages(inArea: "FIDOTEST").count, 1)
+
+        // Second duplicate in another echo area
+        let echo2 = StoredMessage(
+            areaTag: "AFTERSHOCK",
+            fromName: "Bob",
+            toName: "All",
+            fromAddress: "2:292/101",
+            toAddress: "2:292/854",
+            subject: "Support Post",
+            date: Date(timeIntervalSince1970: 1_700_000_400),
+            dateString: "14 Nov 23  22:20:00",
+            body: "Hello support",
+            kludges: [],
+            msgId: "2:292/101 0000cafe",
+            replyId: nil,
+            isRead: false
+        )
+        XCTAssertEqual(storage.addMessages([echo2]), 1)
+        XCTAssertEqual(storage.addMessages([echo2]), 0)
+
+        let dupes = storage.getMessages(inArea: MailStorage.duplicateEchomailTag)
+        XCTAssertEqual(dupes.count, 2)
+        XCTAssertEqual(Set(dupes.compactMap { $0.originalAreaTag }), Set(["FIDOTEST", "AFTERSHOCK"]))
+        XCTAssertEqual(storage.totalUnreadCounts().echoes, 2)
+
+        // Delete all duplicate echo-mails at once and verify persistence across reload
+        let deletedDupes = storage.deleteAllMessages(inArea: MailStorage.duplicateEchomailTag)
+        XCTAssertEqual(deletedDupes, 2)
+        XCTAssertTrue(storage.getMessages(inArea: MailStorage.duplicateEchomailTag).isEmpty)
+        XCTAssertEqual(storage.getAreas().first(where: { $0.isDuplicates })?.totalCount, 0)
+        storage.flushPendingWrites()
+
+        let reopened = MailStorage(rootDirectory: tempRoot)
+        XCTAssertTrue(reopened.getMessages(inArea: MailStorage.sentNetmailTag).isEmpty)
+        XCTAssertTrue(reopened.getMessages(inArea: MailStorage.duplicateEchomailTag).isEmpty)
+        XCTAssertEqual(reopened.getMessages(inArea: MailStorage.netmailTag).count, 1)
+        XCTAssertEqual(reopened.getMessages(inArea: "FIDOTEST").count, 1)
+        XCTAssertEqual(reopened.getMessages(inArea: "AFTERSHOCK").count, 1)
     }
 }

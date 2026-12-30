@@ -14,17 +14,21 @@ final class MessageListViewController: UITableViewController {
     private let isNetmail: Bool
     private let isSentNetmail: Bool
     private let isNetmailFolder: Bool
+    private let isDuplicates: Bool
     private var messages: [StoredMessage] = []
     private var cachedFontSize: CGFloat = AfterShockTheme.configuredFontSize
     private var didInitialScroll = false
     private var isViewVisible = false
     private var needsReload = true
     private var loadGeneration = 0
+    private var deleteAllBarButtonItem: UIBarButtonItem?
 
     private lazy var emptyStateLabel: UILabel = {
         let label = UILabel()
         if isSentNetmail {
             label.text = NSLocalizedString("No sent Netmail messages yet.", comment: "")
+        } else if isDuplicates {
+            label.text = NSLocalizedString("No duplicate echo-mail messages.", comment: "")
         } else {
             label.text = NSLocalizedString("No messages in this area yet.\nTap Compose to write a message or poll your boss node.", comment: "")
         }
@@ -41,6 +45,7 @@ final class MessageListViewController: UITableViewController {
         self.isNetmail = (normalized == MailStorage.netmailTag)
         self.isSentNetmail = (normalized == MailStorage.sentNetmailTag)
         self.isNetmailFolder = self.isNetmail || self.isSentNetmail
+        self.isDuplicates = (normalized == MailStorage.duplicateEchomailTag)
         super.init(style: .plain)
     }
 
@@ -66,6 +71,8 @@ final class MessageListViewController: UITableViewController {
             displayTitle = NSLocalizedString("Netmail", comment: "")
         } else if isSentNetmail {
             displayTitle = NSLocalizedString("Sent Netmail", comment: "")
+        } else if isDuplicates {
+            displayTitle = NSLocalizedString("Duplicates", comment: "")
         } else {
             displayTitle = areaTag
         }
@@ -96,6 +103,28 @@ final class MessageListViewController: UITableViewController {
             )
             sentItem.accessibilityLabel = NSLocalizedString("Sent Netmail", comment: "")
             navigationItem.rightBarButtonItems = [overflowItem, composeItem, sentItem]
+        } else if isSentNetmail {
+            let deleteAllItem = UIBarButtonItem(
+                image: AfterShockIcons.trashIcon(),
+                style: .plain,
+                target: self,
+                action: #selector(confirmDeleteAllTapped)
+            )
+            deleteAllItem.accessibilityLabel = NSLocalizedString("Delete All Sent Netmails", comment: "")
+            deleteAllItem.isEnabled = false
+            self.deleteAllBarButtonItem = deleteAllItem
+            navigationItem.rightBarButtonItems = [overflowItem, deleteAllItem, composeItem]
+        } else if isDuplicates {
+            let deleteAllItem = UIBarButtonItem(
+                image: AfterShockIcons.trashIcon(),
+                style: .plain,
+                target: self,
+                action: #selector(confirmDeleteAllTapped)
+            )
+            deleteAllItem.accessibilityLabel = NSLocalizedString("Delete All Duplicates", comment: "")
+            deleteAllItem.isEnabled = false
+            self.deleteAllBarButtonItem = deleteAllItem
+            navigationItem.rightBarButtonItems = [overflowItem, deleteAllItem]
         } else {
             navigationItem.rightBarButtonItems = [overflowItem, composeItem]
         }
@@ -192,6 +221,7 @@ final class MessageListViewController: UITableViewController {
 
         MailStorage.shared.getMessagesAsync(inArea: areaTag) { [weak self] loaded in
             guard let self = self, self.loadGeneration == expectedGeneration else { return }
+            self.deleteAllBarButtonItem?.isEnabled = !loaded.isEmpty
             if !fontChanged && loaded == self.messages && (self.tableView.backgroundView != nil) == loaded.isEmpty {
                 self.performInitialScrollIfNeeded()
                 return
@@ -213,6 +243,36 @@ final class MessageListViewController: UITableViewController {
         let composeVC = ComposeMessageViewController(areaTag: targetArea, replyTo: nil)
         let nav = AfterShockNavigationController(rootViewController: composeVC)
         present(nav, animated: true, completion: nil)
+    }
+
+    @objc private func confirmDeleteAllTapped() {
+        guard !messages.isEmpty else { return }
+        let title: String
+        let message: String
+        if isSentNetmail {
+            title = NSLocalizedString("Delete All Sent Netmails", comment: "")
+            message = String(
+                format: NSLocalizedString("Delete all %d sent Netmail message(s)? This cannot be undone.", comment: ""),
+                messages.count
+            )
+        } else if isDuplicates {
+            title = NSLocalizedString("Delete All Duplicates", comment: "")
+            message = String(
+                format: NSLocalizedString("Delete all %d duplicate echo-mail message(s)? This cannot be undone.", comment: ""),
+                messages.count
+            )
+        } else {
+            return
+        }
+
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Delete All", comment: ""), style: .destructive, handler: { [weak self] _ in
+            guard let self = self else { return }
+            MailStorage.shared.deleteAllMessages(inArea: self.areaTag)
+            self.reloadMessages()
+        }))
+        present(alert, animated: true, completion: nil)
     }
 
     @objc private func overflowTapped() {
@@ -242,6 +302,15 @@ final class MessageListViewController: UITableViewController {
                 self?.navigationController?.pushViewController(abVC, animated: true)
             }))
         }
+        if isSentNetmail && !messages.isEmpty {
+            sheet.addAction(UIAlertAction(title: NSLocalizedString("Delete All Sent Netmails", comment: ""), style: .destructive, handler: { [weak self] _ in
+                self?.confirmDeleteAllTapped()
+            }))
+        } else if isDuplicates && !messages.isEmpty {
+            sheet.addAction(UIAlertAction(title: NSLocalizedString("Delete All Duplicates", comment: ""), style: .destructive, handler: { [weak self] _ in
+                self?.confirmDeleteAllTapped()
+            }))
+        }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
         if let popover = sheet.popoverPresentationController {
@@ -259,7 +328,13 @@ final class MessageListViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: MessageListCell.reuseIdentifier, for: indexPath) as! MessageListCell
         let msg = messages[indexPath.row]
-        cell.configure(message: msg, number: indexPath.row + 1, isNetmailFolder: isNetmailFolder, baseFontSize: cachedFontSize)
+        cell.configure(
+            message: msg,
+            number: indexPath.row + 1,
+            isNetmailFolder: isNetmailFolder,
+            isDuplicatesFolder: isDuplicates,
+            baseFontSize: cachedFontSize
+        )
         return cell
     }
 
@@ -368,14 +443,22 @@ private final class MessageListCell: UITableViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(message: StoredMessage, number: Int, isNetmailFolder: Bool, baseFontSize: CGFloat) {
+    func configure(
+        message: StoredMessage,
+        number: Int,
+        isNetmailFolder: Bool,
+        isDuplicatesFolder: Bool,
+        baseFontSize: CGFloat
+    ) {
         let subjSize = max(13.0, min(20.0, baseFontSize + 1.0))
         let metaSize = max(11.5, min(16.0, baseFontSize - 1.0))
 
         unreadDot.isHidden = message.isRead
 
         let prefix: String
-        if message.isOutbound {
+        if isDuplicatesFolder, let origArea = message.originalAreaTag, !origArea.isEmpty {
+            prefix = "[\(origArea)] "
+        } else if message.isOutbound {
             prefix = message.isSent ? MessageListCell.sentPrefix : MessageListCell.outboxPrefix
         } else {
             prefix = ""

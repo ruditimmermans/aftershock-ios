@@ -51,6 +51,14 @@
 "Sent" = "Отправленные";
 "Sent Netmail" = "Отправленный Netmail";
 "No sent Netmail messages yet." = "Отправленных писем Netmail пока нет.";
+"Delete All" = "Удалить все";
+"Delete All Sent Netmails" = "Удалить все отправленные Netmail";
+"Delete all %d sent Netmail message(s)? This cannot be undone." = "Удалить все %d отправленных писем Netmail? Это действие нельзя отменить.";
+"Duplicates" = "Дубликаты";
+"Duplicate Echomails" = "Дубликаты эхопочты";
+"No duplicate echo-mail messages." = "Дубликатов эхопочты нет.";
+"Delete All Duplicates" = "Удалить все дубликаты";
+"Delete all %d duplicate echo-mail message(s)? This cannot be undone." = "Удалить все %d дубликатов эхопочты? Это действие нельзя отменить.";
 "Echoes" = "Эхи";
 "Poll uplink" = "Опрос аплинка";
 "More options" = "Дополнительно";

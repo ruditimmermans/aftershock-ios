@@ -206,6 +206,14 @@
 "Sent" = "Sent";
 "Sent Netmail" = "Sent Netmail";
 "No sent Netmail messages yet." = "No sent Netmail messages yet.";
+"Delete All" = "Delete All";
+"Delete All Sent Netmails" = "Delete All Sent Netmails";
+"Delete all %d sent Netmail message(s)? This cannot be undone." = "Delete all %d sent Netmail message(s)? This cannot be undone.";
+"Duplicates" = "Duplicates";
+"Duplicate Echomails" = "Duplicate Echomails";
+"No duplicate echo-mail messages." = "No duplicate echo-mail messages.";
+"Delete All Duplicates" = "Delete All Duplicates";
+"Delete all %d duplicate echo-mail message(s)? This cannot be undone." = "Delete all %d duplicate echo-mail message(s)? This cannot be undone.";
 "Echoes" = "Echoes";
 "Poll uplink" = "Poll uplink";
 "More options" = "More options";

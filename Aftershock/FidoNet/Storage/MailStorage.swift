@@ -11,6 +11,7 @@ import Foundation
 public struct StoredMessage: Codable, Equatable {
     public let id: String
     public let areaTag: String
+    public let originalAreaTag: String?
     public let fromName: String
     public let toName: String
     public let fromAddress: String
@@ -30,6 +31,7 @@ public struct StoredMessage: Codable, Equatable {
     public init(
         id: String = UUID().uuidString,
         areaTag: String,
+        originalAreaTag: String? = nil,
         fromName: String,
         toName: String,
         fromAddress: String,
@@ -48,6 +50,7 @@ public struct StoredMessage: Codable, Equatable {
     ) {
         self.id = id
         self.areaTag = areaTag
+        self.originalAreaTag = originalAreaTag
         self.fromName = fromName
         self.toName = toName
         self.fromAddress = fromAddress
@@ -66,8 +69,16 @@ public struct StoredMessage: Codable, Equatable {
     }
 
     public var dedupKey: String {
-        if let mid = msgId, !mid.isEmpty {
-            return "msgid:\(mid.lowercased())"
+        if let mid = msgId {
+            let trimmed = mid.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                let parts = trimmed.split(whereSeparator: { $0.isWhitespace })
+                if parts.count >= 2, let parsedAddr = try? FTNAddress(address: String(parts[0])) {
+                    let serial = parts.dropFirst().joined(separator: " ").lowercased()
+                    return "msgid:\(parsedAddr.string4D.lowercased()) \(serial)"
+                }
+                return "msgid:\(trimmed.lowercased())"
+            }
         }
         return "hash:\(areaTag.uppercased())|\(fromAddress)|\(fromName)|\(toName)|\(dateString)|\(subject)"
     }
@@ -90,6 +101,14 @@ public struct MessageArea: Codable, Equatable {
 
     public var isNetmailFolder: Bool {
         return isNetmail || isSentNetmail
+    }
+
+    public var isDuplicates: Bool {
+        return tag.uppercased() == MailStorage.duplicateEchomailTag
+    }
+
+    public var isSystemFolder: Bool {
+        return isNetmail || isSentNetmail || isDuplicates
     }
 
     public init(
@@ -131,6 +150,7 @@ public class MailStorage {
     public static let updatedAreaTagUserInfoKey = "areaTag"
     public static let netmailTag = "NETMAIL"
     public static let sentNetmailTag = "SENT_NETMAIL"
+    public static let duplicateEchomailTag = "DUPLICATES"
 
     public let rootDirectory: URL
     public let inboundDirectory: URL
@@ -202,6 +222,10 @@ public class MailStorage {
             }
             if !areas.contains(where: { $0.tag == MailStorage.sentNetmailTag }) {
                 areas.append(MessageArea(tag: MailStorage.sentNetmailTag))
+                areasModified = true
+            }
+            if !areas.contains(where: { $0.tag == MailStorage.duplicateEchomailTag }) {
+                areas.append(MessageArea(tag: MailStorage.duplicateEchomailTag))
                 areasModified = true
             }
 
@@ -448,7 +472,7 @@ public class MailStorage {
             for area in areas {
                 if area.isNetmail {
                     netmailUnread += area.unreadCount
-                } else if !area.isSentNetmail {
+                } else if !area.isSentNetmail && !area.isDuplicates {
                     echoesUnread += area.unreadCount
                 }
             }
@@ -486,12 +510,14 @@ public class MailStorage {
     }
 
     /// Inserts messages into an area with deduplication and max-messages pruning.
+    /// Duplicate echo-mails are moved into the dedicated `DUPLICATES` folder.
     /// Returns the number of newly inserted (non-duplicate) messages.
     @discardableResult
     public func addMessages(_ newMessages: [StoredMessage], maxMessagesPerArea: Int = SettingsHelper.DEFAULT_MAX_MESSAGES) -> Int {
         guard !newMessages.isEmpty else { return 0 }
 
         var insertedTotal = 0
+        var movedDuplicatesCount = 0
         var singleChangedArea: String?
         accessQueue.sync {
             var areas = loadAreasLocked()
@@ -500,17 +526,56 @@ public class MailStorage {
                 singleChangedArea = grouped.keys.first
             }
 
+            var movedDuplicates = [StoredMessage]()
+
             for (areaTag, incoming) in grouped {
                 var existing = loadMessagesLocked(forArea: areaTag)
-                var seenKeys = Set(existing.map { $0.dedupKey })
+                let isDuplicatesArea = (areaTag == MailStorage.duplicateEchomailTag)
+                let isEchoArea = (areaTag != MailStorage.netmailTag
+                    && areaTag != MailStorage.sentNetmailTag
+                    && !isDuplicatesArea)
 
                 var addedInArea = 0
-                for msg in incoming {
-                    let key = msg.dedupKey
-                    if !seenKeys.contains(key) {
-                        seenKeys.insert(key)
-                        existing.append(msg)
-                        addedInArea += 1
+                if isDuplicatesArea {
+                    var seenIds = Set(existing.map { $0.id })
+                    for msg in incoming {
+                        if !seenIds.contains(msg.id) {
+                            seenIds.insert(msg.id)
+                            existing.append(msg)
+                            addedInArea += 1
+                        }
+                    }
+                } else {
+                    var seenKeys = Set(existing.map { $0.dedupKey })
+                    for msg in incoming {
+                        let key = msg.dedupKey
+                        if !seenKeys.contains(key) {
+                            seenKeys.insert(key)
+                            existing.append(msg)
+                            addedInArea += 1
+                        } else if isEchoArea {
+                            let duplicateCopy = StoredMessage(
+                                id: UUID().uuidString,
+                                areaTag: MailStorage.duplicateEchomailTag,
+                                originalAreaTag: msg.originalAreaTag ?? areaTag,
+                                fromName: msg.fromName,
+                                toName: msg.toName,
+                                fromAddress: msg.fromAddress,
+                                toAddress: msg.toAddress,
+                                subject: msg.subject,
+                                date: msg.date,
+                                dateString: msg.dateString,
+                                body: msg.body,
+                                kludges: msg.kludges,
+                                msgId: msg.msgId,
+                                replyId: msg.replyId,
+                                isRead: false,
+                                isOutbound: msg.isOutbound,
+                                isSent: msg.isSent,
+                                attributesRaw: msg.attributesRaw
+                            )
+                            movedDuplicates.append(duplicateCopy)
+                        }
                     }
                 }
 
@@ -528,14 +593,34 @@ public class MailStorage {
                 updateAreaMetadata(&areas, tag: areaTag, messages: existing)
             }
 
+            if !movedDuplicates.isEmpty {
+                var duplicates = loadMessagesLocked(forArea: MailStorage.duplicateEchomailTag)
+                duplicates.append(contentsOf: movedDuplicates)
+                duplicates.sort { $0.date < $1.date }
+                if maxMessagesPerArea > 0 && duplicates.count > maxMessagesPerArea {
+                    duplicates = Array(duplicates.suffix(maxMessagesPerArea))
+                }
+                cachedMessagesByArea[MailStorage.duplicateEchomailTag] = duplicates
+                deletedAreas.remove(MailStorage.duplicateEchomailTag)
+                dirtyAreas.insert(MailStorage.duplicateEchomailTag)
+                updateAreaMetadata(&areas, tag: MailStorage.duplicateEchomailTag, messages: duplicates)
+                movedDuplicatesCount = movedDuplicates.count
+            }
+
             cachedAreas = sortAreas(areas)
             areasMetadataDirty = true
         }
 
         flushPendingWrites()
 
-        if insertedTotal > 0 {
-            postUpdateNotification(areaTag: singleChangedArea)
+        if insertedTotal > 0 || movedDuplicatesCount > 0 {
+            if insertedTotal == 0 && movedDuplicatesCount > 0 {
+                postUpdateNotification(areaTag: MailStorage.duplicateEchomailTag)
+            } else if movedDuplicatesCount > 0 {
+                postUpdateNotification(areaTag: nil)
+            } else {
+                postUpdateNotification(areaTag: singleChangedArea)
+            }
         }
         return insertedTotal
     }
@@ -633,9 +718,36 @@ public class MailStorage {
         }
     }
 
+    /// Removes all messages in the specified folder/area while keeping the folder itself intact.
+    /// Returns the number of deleted messages.
+    @discardableResult
+    public func deleteAllMessages(inArea tag: String) -> Int {
+        let normalized = tag.uppercased()
+        var removedCount = 0
+        accessQueue.sync {
+            let messages = loadMessagesLocked(forArea: normalized)
+            removedCount = messages.count
+            if removedCount > 0 {
+                cachedMessagesByArea[normalized] = []
+                dirtyAreas.insert(normalized)
+                var areas = loadAreasLocked()
+                updateAreaMetadata(&areas, tag: normalized, messages: [])
+                cachedAreas = sortAreas(areas)
+                areasMetadataDirty = true
+            }
+        }
+        if removedCount > 0 {
+            scheduleAsyncPersistence()
+            postUpdateNotification(areaTag: normalized)
+        }
+        return removedCount
+    }
+
     public func deleteArea(tag: String) {
         let normalized = tag.uppercased()
-        guard normalized != MailStorage.netmailTag && normalized != MailStorage.sentNetmailTag else { return }
+        guard normalized != MailStorage.netmailTag
+            && normalized != MailStorage.sentNetmailTag
+            && normalized != MailStorage.duplicateEchomailTag else { return }
         accessQueue.sync {
             var areas = loadAreasLocked()
             areas.removeAll { $0.tag == normalized }
@@ -674,7 +786,8 @@ public class MailStorage {
               let areas = try? decoder.decode([MessageArea].self, from: data) else {
             let defaults = sortAreas([
                 MessageArea(tag: MailStorage.netmailTag),
-                MessageArea(tag: MailStorage.sentNetmailTag)
+                MessageArea(tag: MailStorage.sentNetmailTag),
+                MessageArea(tag: MailStorage.duplicateEchomailTag)
             ])
             cachedAreas = defaults
             return defaults
@@ -771,6 +884,9 @@ public class MailStorage {
             }
             if lhs.isSentNetmail != rhs.isSentNetmail {
                 return lhs.isSentNetmail
+            }
+            if lhs.isDuplicates != rhs.isDuplicates {
+                return lhs.isDuplicates
             }
             return lhs.tag < rhs.tag
         }

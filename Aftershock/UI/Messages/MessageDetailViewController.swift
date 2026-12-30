@@ -69,6 +69,9 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
         if upper == MailStorage.sentNetmailTag {
             return NSLocalizedString("Sent Netmail", comment: "")
         }
+        if upper == MailStorage.duplicateEchomailTag {
+            return NSLocalizedString("Duplicates", comment: "")
+        }
         return areaTag
     }
 
@@ -223,7 +226,14 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
 
     @objc private func replyTapped() {
         guard !messages.isEmpty else { return }
-        let targetArea = isNetmailFolder(currentMessage.areaTag) ? MailStorage.netmailTag : currentMessage.areaTag
+        let targetArea: String
+        if isNetmailFolder(currentMessage.areaTag) {
+            targetArea = MailStorage.netmailTag
+        } else if currentMessage.areaTag.uppercased() == MailStorage.duplicateEchomailTag {
+            targetArea = currentMessage.originalAreaTag ?? MailStorage.netmailTag
+        } else {
+            targetArea = currentMessage.areaTag
+        }
         openReply(inArea: targetArea)
     }
 
@@ -251,13 +261,18 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
                     self?.openReply(inArea: MailStorage.netmailTag)
                 }
             ))
-            sheet.addAction(UIAlertAction(
-                title: String(format: NSLocalizedString("Reply in %@", comment: ""), msg.areaTag),
-                style: .default,
-                handler: { [weak self] _ in
-                    self?.openReply(inArea: msg.areaTag)
-                }
-            ))
+            let replyArea = (msg.areaTag.uppercased() == MailStorage.duplicateEchomailTag)
+                ? (msg.originalAreaTag ?? "")
+                : msg.areaTag
+            if !replyArea.isEmpty {
+                sheet.addAction(UIAlertAction(
+                    title: String(format: NSLocalizedString("Reply in %@", comment: ""), replyArea),
+                    style: .default,
+                    handler: { [weak self] _ in
+                        self?.openReply(inArea: replyArea)
+                    }
+                ))
+            }
         }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
@@ -276,8 +291,15 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
         let cleanTo = isNetmail ? PacketProcessor.stripParenthesizedNumbers(from: msg.toName) : msg.toName
         let cleanSubj = isNetmail ? PacketProcessor.stripParenthesizedNumbers(from: msg.subject) : msg.subject
         let cleanBody = (isNetmail && !msg.isOutbound) ? PacketProcessor.stripParenthesizedNumbersInBody(msg.body) : msg.body
+        let areaLabel: String
+        if msg.areaTag.uppercased() == MailStorage.duplicateEchomailTag,
+           let origArea = msg.originalAreaTag, !origArea.isEmpty {
+            areaLabel = "\(displayTitle(for: msg.areaTag)) (\(origArea))"
+        } else {
+            areaLabel = displayTitle(for: msg.areaTag)
+        }
         let exportText = """
-        Area : \(displayTitle(for: msg.areaTag))
+        Area : \(areaLabel)
         From : \(cleanFrom), \(msg.fromAddress)
         To   : \(cleanTo)
         Date : \(msg.dateString)
