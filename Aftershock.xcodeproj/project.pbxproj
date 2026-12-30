@@ -51,6 +51,7 @@
 		6FA1002E2B00000100AA0001 /* AboutViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA1002D2B00000100AA0001 /* AboutViewController.swift */; };
 		6FA100302B00000100AA0001 /* NodelistManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA1002F2B00000100AA0001 /* NodelistManager.swift */; };
 		6FA100322B00000100AA0001 /* NodelistViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA100312B00000100AA0001 /* NodelistViewController.swift */; };
+		6FA100342B00000100AA0001 /* MailNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA100332B00000100AA0001 /* MailNotificationManager.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -127,6 +128,7 @@
 		6FA1002D2B00000100AA0001 /* AboutViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutViewController.swift; sourceTree = "<group>"; };
 		6FA1002F2B00000100AA0001 /* NodelistManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodelistManager.swift; sourceTree = "<group>"; };
 		6FA100312B00000100AA0001 /* NodelistViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodelistViewController.swift; sourceTree = "<group>"; };
+		6FA100332B00000100AA0001 /* MailNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailNotificationManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -294,6 +296,7 @@
 				6FA1000D2B00000100AA0001 /* PollManager.swift */,
 				6FA100272B00000100AA0001 /* PollScheduler.swift */,
 				6FA1002F2B00000100AA0001 /* NodelistManager.swift */,
+				6FA100332B00000100AA0001 /* MailNotificationManager.swift */,
 			);
 			path = FidoNet;
 			sourceTree = "<group>";
@@ -532,6 +535,7 @@
 				6FA1002E2B00000100AA0001 /* AboutViewController.swift in Sources */,
 				6FA100302B00000100AA0001 /* NodelistManager.swift in Sources */,
 				6FA100322B00000100AA0001 /* NodelistViewController.swift in Sources */,
+				6FA100342B00000100AA0001 /* MailNotificationManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

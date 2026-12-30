@@ -19,11 +19,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Override point for customization after application launch.
         let dictionary = Bundle.main.infoDictionary
-        let version = (dictionary?["CFBundleShortVersionString"] as? String) ?? "1.9"
+        let version = (dictionary?["CFBundleShortVersionString"] as? String) ?? "2.0"
         Logger.instance.log(message: "AfterShock/iOS \(version)")
 
+        retrieveSettings()
         PollScheduler.shared.registerBackgroundTask()
         setupRootNavigation()
+        MailNotificationManager.shared.configure { [weak self] target in
+            self?.openNotificationTarget(target)
+        }
         return true
     }
 
@@ -37,6 +41,47 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         AfterShockTheme.applyAppearance(to: window)
         window?.rootViewController = navController
         window?.makeKeyAndVisible()
+    }
+
+    private func openNotificationTarget(_ target: MailNotificationTarget) {
+        guard let navController = window?.rootViewController as? UINavigationController else {
+            return
+        }
+        if navController.presentedViewController != nil {
+            navController.dismiss(animated: false, completion: nil)
+        }
+        guard let rootVC = navController.viewControllers.first else {
+            return
+        }
+
+        switch target {
+        case .netmail(let messageId):
+            let listVC = MessageListViewController(areaTag: MailStorage.netmailTag)
+            var stack: [UIViewController] = [rootVC, listVC]
+            if let messageId = messageId {
+                let messages = MailStorage.shared.getMessages(inArea: MailStorage.netmailTag)
+                if let index = messages.firstIndex(where: { $0.id == messageId }) {
+                    stack.append(MessageDetailViewController(messages: messages, initialIndex: index))
+                }
+            }
+            navController.setViewControllers(stack, animated: true)
+
+        case .echomail(let areaTag, let messageId):
+            let areasVC = AreasViewController()
+            var stack: [UIViewController] = [rootVC, areasVC]
+            if let areaTag = areaTag, !areaTag.isEmpty {
+                let normalizedArea = areaTag.uppercased()
+                let listVC = MessageListViewController(areaTag: normalizedArea)
+                stack.append(listVC)
+                if let messageId = messageId {
+                    let messages = MailStorage.shared.getMessages(inArea: normalizedArea)
+                    if let index = messages.firstIndex(where: { $0.id == messageId }) {
+                        stack.append(MessageDetailViewController(messages: messages, initialIndex: index))
+                    }
+                }
+            }
+            navController.setViewControllers(stack, animated: true)
+        }
     }
 
     func applicationWillResignActive(_ application: UIApplication) {
@@ -62,6 +107,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         retrieveSettings()
         AfterShockTheme.applyAppearance(to: window)
         NodelistManager.shared.updateIfDue()
+        MailNotificationManager.shared.refreshAuthorizationStatus { _ in
+            MailNotificationManager.shared.updateApplicationBadge()
+        }
     }
 
     func applicationWillTerminate(_ application: UIApplication) {

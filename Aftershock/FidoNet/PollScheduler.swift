@@ -258,6 +258,10 @@ public final class PollScheduler {
     #if canImport(BackgroundTasks)
     @available(iOS 13.0, *)
     private func handleBackgroundRefresh(task: BGAppRefreshTask) {
+        if GlobalSettings.instance.settings == nil {
+            try? SettingsHelper.retrieveSettings()
+        }
+
         // Schedule the next occurrence first so recurring daily polls continue even if this run expires.
         scheduleBackgroundRefreshIfNeeded()
         NodelistManager.shared.updateIfDue()
