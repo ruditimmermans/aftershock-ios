@@ -21,6 +21,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "2.0",
+          "buildVersion": "12",
+          "date": "2026-12-30T10:23:43Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v2.0** (build 12).\n\n- **Tag**: `v2.0`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `25ab929`\n\n## What's Changed\n* v2.0: Add local notifications for arriving Netmail and Echomail by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/15\n* Fix pruning insert count regression and upgrade CI actions to Node 24 by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/16\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v1.9...v2.0",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.0/Aftershock-2.0-unsigned.ipa",
+          "size": 17100559,
+          "sha256": "13f062aaa74ca8658175e5e14582d0a73ef8200ec71a7a73331995849b615dd0",
+          "minOSVersion": "12.0"
+        },
+        {
           "version": "1.9",
           "buildVersion": "11",
           "date": "2026-12-30T06:57:32Z",
@@ -125,6 +135,16 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "2.0",
+              "buildVersion": "12",
+              "date": "2026-12-30T10:23:43Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v2.0** (build 12).\n\n- **Tag**: `v2.0`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `25ab929`\n\n## What's Changed\n* v2.0: Add local notifications for arriving Netmail and Echomail by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/15\n* Fix pruning insert count regression and upgrade CI actions to Node 24 by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/16\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v1.9...v2.0",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.0/Aftershock-2.0-unsigned.ipa",
+              "size": 17100559,
+              "sha256": "13f062aaa74ca8658175e5e14582d0a73ef8200ec71a7a73331995849b615dd0",
+              "minOSVersion": "12.0"
+            },
             {
               "version": "1.9",
               "buildVersion": "11",
