@@ -21,6 +21,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "2.1",
+          "buildVersion": "13",
+          "date": "2026-12-30T11:51:08Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v2.1** (build 13).\n\n- **Tag**: `v2.1`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `36c8afe`\n\n## What's Changed\n* v2.1: Parse TZUTC kludge for local message dates and show arrival date by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/17\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.0...v2.1",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.1/Aftershock-2.1-unsigned.ipa",
+          "size": 17107425,
+          "sha256": "3f8a824c8d135af64618c6685772fc3b86e89061458204798a67ba2a72ee21c3",
+          "minOSVersion": "12.0"
+        },
+        {
           "version": "2.0",
           "buildVersion": "12",
           "date": "2026-12-30T10:23:43Z",
@@ -135,6 +145,16 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "2.1",
+              "buildVersion": "13",
+              "date": "2026-12-30T11:51:08Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v2.1** (build 13).\n\n- **Tag**: `v2.1`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `36c8afe`\n\n## What's Changed\n* v2.1: Parse TZUTC kludge for local message dates and show arrival date by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/17\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.0...v2.1",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.1/Aftershock-2.1-unsigned.ipa",
+              "size": 17107425,
+              "sha256": "3f8a824c8d135af64618c6685772fc3b86e89061458204798a67ba2a72ee21c3",
+              "minOSVersion": "12.0"
+            },
             {
               "version": "2.0",
               "buildVersion": "12",
