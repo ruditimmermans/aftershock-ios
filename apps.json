@@ -178,6 +178,15 @@
   ],
   "news": [
     {
+      "title": "AfterShock iOS 1.7 Released",
+      "identifier": "aftershock-ios-1.7",
+      "caption": "Starts new and forwarded Netmails with empty recipient and address fields, stops auto-including the boss/sysop in the Address Book picker, adds Delete All for Sent Netmails, and adds a dedicated Duplicates folder for duplicate echo-mails with one-tap Delete All.",
+      "date": "2026-12-30T04:34:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
+    {
       "title": "AfterShock iOS 1.6 Released",
       "identifier": "aftershock-ios-1.6",
       "caption": "Fixes garbled characters in Echomail and Netmail when typing or pasting text: disables iOS smart quotes/dashes, normalizes pasted typographic punctuation and special spaces to clean FidoNet text, adds graceful single-byte codepage fallbacks, and improves CRLF CHRS charset detection.",

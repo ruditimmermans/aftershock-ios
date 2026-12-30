@@ -856,7 +856,7 @@ public final class NodelistManager {
         completion: @escaping (Result<NodelistMetadata, Error>) -> Void
     ) {
         var request = URLRequest(url: url)
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.7"
         request.setValue("AfterShock-iOS/\(version)", forHTTPHeaderField: "User-Agent")
 
         let task = session.dataTask(with: request) { [weak self] data, response, error in

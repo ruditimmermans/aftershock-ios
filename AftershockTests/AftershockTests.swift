@@ -32,7 +32,7 @@ class AftershockTests: XCTestCase {
     }
 
     func testAboutViewControllerAndVersion() {
-        XCTAssertEqual(AboutViewController.appVersionString, "1.6")
+        XCTAssertEqual(AboutViewController.appVersionString, "1.7")
         XCTAssertEqual(AboutViewController.appDisplayName, "AfterShock IOS")
         XCTAssertEqual(
             AboutViewController.repositoryURLString,
@@ -51,7 +51,7 @@ class AftershockTests: XCTestCase {
         XCTAssertTrue(text.contains("GNU General Public License v3.0 (GPLv3)"))
     }
 
-    func testComposeUpdatesNewMessageHeaderWhenRecipientSelectedAndHasNoKeyboardAccessoryBar() {
+    func testComposeUpdatesNewMessageHeaderWhenRecipientSelectedAndHasNoKeyboardAccessoryBar() throws {
         let defaults = UserDefaults.standard
         let previousHeader = defaults.object(forKey: SettingsHelper.Keys.newMessageHeader)
         let previousSettings = GlobalSettings.instance.settings
@@ -64,21 +64,30 @@ class AftershockTests: XCTestCase {
             GlobalSettings.instance.settings = previousSettings
         }
 
-        GlobalSettings.instance.settings = nil
+        let settings = InstanceSettings()
+        settings.sysopName = "Rudi Timmermans"
+        settings.stationName = "AfterShock Point"
+        settings.location = "Belgium"
+        settings.ftnAddresses = [try FTNAddress(address: "2:292/854.1")]
+        settings.uplinkFtnAddress = try FTNAddress(address: "2:292/854")
+        settings.uplinkInetAddress = "boss.example.org"
+        settings.newMessageHeader = "Hello %to%!"
+        GlobalSettings.instance.settings = settings
         defaults.set("Hello %to%!", forKey: SettingsHelper.Keys.newMessageHeader)
 
         let composeVC = ComposeMessageViewController(areaTag: MailStorage.netmailTag, replyTo: nil)
         composeVC.loadViewIfNeeded()
 
         XCTAssertFalse(composeVC.hasKeyboardAccessoryView)
-        XCTAssertEqual(composeVC.currentToName, "Sysop")
-        XCTAssertTrue(composeVC.currentBodyText.hasPrefix("Hello Sysop!"))
+        XCTAssertEqual(composeVC.currentToName, "")
+        XCTAssertEqual(composeVC.currentToAddress, "")
+        XCTAssertTrue(composeVC.currentBodyText.hasPrefix("Hello !"))
 
         composeVC.applySelectedRecipient(name: "Rudi Timmermans", address: "2:292/140")
         XCTAssertEqual(composeVC.currentToName, "Rudi Timmermans")
         XCTAssertEqual(composeVC.currentToAddress, "2:292/140")
         XCTAssertTrue(composeVC.currentBodyText.hasPrefix("Hello Rudi Timmermans!"))
-        XCTAssertFalse(composeVC.currentBodyText.contains("Hello Sysop!"))
+        XCTAssertFalse(composeVC.currentBodyText.contains("Hello !"))
 
         // Selecting another node updates the header again cleanly
         composeVC.applySelectedRecipient(name: "Jane Doe", address: "2:292/854")
@@ -86,6 +95,60 @@ class AftershockTests: XCTestCase {
         XCTAssertEqual(composeVC.currentToAddress, "2:292/854")
         XCTAssertTrue(composeVC.currentBodyText.hasPrefix("Hello Jane Doe!"))
         XCTAssertFalse(composeVC.currentBodyText.contains("Hello Rudi Timmermans!"))
+    }
+
+    func testAddressBookPickerAndForwardedNetmailDoNotAutoPopulateBoss() throws {
+        let previousSettings = GlobalSettings.instance.settings
+        defer {
+            GlobalSettings.instance.settings = previousSettings
+        }
+
+        let settings = InstanceSettings()
+        settings.sysopName = "Rudi Timmermans"
+        settings.stationName = "AfterShock Point"
+        settings.location = "Belgium"
+        settings.ftnAddresses = [try FTNAddress(address: "2:292/854.1")]
+        settings.uplinkFtnAddress = try FTNAddress(address: "2:292/854")
+        settings.uplinkInetAddress = "boss.example.org"
+        GlobalSettings.instance.settings = settings
+
+        // Address Book picker must only show saved entries and never inject a Boss Node section
+        let picker = AddressBookViewController(mode: .select(onSelect: { _ in }))
+        picker.loadViewIfNeeded()
+        picker.viewWillAppear(false)
+
+        XCTAssertEqual(picker.numberOfSections(in: picker.tableView), 1)
+        XCTAssertNil(picker.tableView(picker.tableView, titleForHeaderInSection: 0))
+        XCTAssertEqual(
+            picker.tableView(picker.tableView, numberOfRowsInSection: 0),
+            AddressBookStorage.shared.getEntries().count
+        )
+
+        // Forwarded Netmail without explicit recipient must also start with empty To / Address fields
+        let original = StoredMessage(
+            areaTag: MailStorage.duplicateEchomailTag,
+            originalAreaTag: "FIDOTEST",
+            fromName: "Alice",
+            toName: "All",
+            fromAddress: "2:292/100",
+            toAddress: "2:292/854",
+            subject: "Test Forward",
+            date: Date(),
+            dateString: "29 Dec 26  15:00:00",
+            body: "Sample text",
+            kludges: [],
+            msgId: "2:292/100 12345678",
+            replyId: nil
+        )
+        let forwardVC = ComposeMessageViewController(
+            areaTag: MailStorage.netmailTag,
+            replyTo: nil,
+            forwardMessage: original
+        )
+        forwardVC.loadViewIfNeeded()
+        XCTAssertEqual(forwardVC.currentToName, "")
+        XCTAssertEqual(forwardVC.currentToAddress, "")
+        XCTAssertTrue(forwardVC.currentBodyText.contains("* Forwarded from area 'FIDOTEST'"))
     }
 
     func testFromFirstPlaceholderExpansionHelpers() {
@@ -166,10 +229,12 @@ class AftershockTests: XCTestCase {
         defaults.set("Hello %fromfirst!", forKey: SettingsHelper.Keys.newMessageHeader)
         defaults.set("Hello %fromfirst!\nOn %date%, %from% wrote:", forKey: SettingsHelper.Keys.replyHeader)
 
-        // New Netmail
+        // New Netmail starts with empty recipient fields and updates header when recipient is chosen
         let netmailVC = ComposeMessageViewController(areaTag: MailStorage.netmailTag, replyTo: nil)
         netmailVC.loadViewIfNeeded()
-        XCTAssertTrue(netmailVC.currentBodyText.hasPrefix("Hello Sysop!"))
+        XCTAssertEqual(netmailVC.currentToName, "")
+        XCTAssertEqual(netmailVC.currentToAddress, "")
+        XCTAssertTrue(netmailVC.currentBodyText.hasPrefix("Hello !"))
 
         netmailVC.applySelectedRecipient(name: "Rudi Timmermans", address: "2:292/140")
         XCTAssertEqual(netmailVC.currentToName, "Rudi Timmermans")

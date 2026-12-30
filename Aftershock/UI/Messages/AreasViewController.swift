@@ -182,6 +182,11 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Import .PKT or Mail Bundle", comment: ""), style: .default, handler: { [weak self] _ in
             self?.presentDocumentPicker()
         }))
+        if let dupesArea = echoAreas.first(where: { $0.isDuplicates }), dupesArea.totalCount > 0 {
+            sheet.addAction(UIAlertAction(title: NSLocalizedString("Delete All Duplicates", comment: ""), style: .destructive, handler: { [weak self] _ in
+                self?.confirmDeleteAllDuplicates(count: dupesArea.totalCount)
+            }))
+        }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
         if let popover = sheet.popoverPresentationController {
@@ -197,18 +202,31 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
               indexPath.row < echoAreas.count else { return }
 
         let area = echoAreas[indexPath.row]
-        let sheet = UIAlertController(title: area.tag, message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: NSLocalizedString("Edit Area Description", comment: ""), style: .default, handler: { [weak self] _ in
-            self?.promptEditDescription(for: area)
-        }))
-        sheet.addAction(UIAlertAction(title: NSLocalizedString("Read All", comment: ""), style: .default, handler: { [weak self] _ in
-            MailStorage.shared.markAllRead(inArea: area.tag)
-            self?.reloadAreas()
-        }))
-        sheet.addAction(UIAlertAction(title: NSLocalizedString("Delete", comment: ""), style: .destructive, handler: { [weak self] _ in
-            MailStorage.shared.deleteArea(tag: area.tag)
-            self?.reloadAreas()
-        }))
+        let sheetTitle = area.isDuplicates ? NSLocalizedString("Duplicates", comment: "") : area.tag
+        let sheet = UIAlertController(title: sheetTitle, message: nil, preferredStyle: .actionSheet)
+        if area.isDuplicates {
+            sheet.addAction(UIAlertAction(title: NSLocalizedString("Read All", comment: ""), style: .default, handler: { [weak self] _ in
+                MailStorage.shared.markAllRead(inArea: area.tag)
+                self?.reloadAreas()
+            }))
+            if area.totalCount > 0 {
+                sheet.addAction(UIAlertAction(title: NSLocalizedString("Delete All Duplicates", comment: ""), style: .destructive, handler: { [weak self] _ in
+                    self?.confirmDeleteAllDuplicates(count: area.totalCount)
+                }))
+            }
+        } else {
+            sheet.addAction(UIAlertAction(title: NSLocalizedString("Edit Area Description", comment: ""), style: .default, handler: { [weak self] _ in
+                self?.promptEditDescription(for: area)
+            }))
+            sheet.addAction(UIAlertAction(title: NSLocalizedString("Read All", comment: ""), style: .default, handler: { [weak self] _ in
+                MailStorage.shared.markAllRead(inArea: area.tag)
+                self?.reloadAreas()
+            }))
+            sheet.addAction(UIAlertAction(title: NSLocalizedString("Delete", comment: ""), style: .destructive, handler: { [weak self] _ in
+                MailStorage.shared.deleteArea(tag: area.tag)
+                self?.reloadAreas()
+            }))
+        }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
         if let popover = sheet.popoverPresentationController, let cell = tableView.cellForRow(at: indexPath) {
@@ -216,6 +234,23 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
             popover.sourceRect = cell.bounds
         }
         present(sheet, animated: true, completion: nil)
+    }
+
+    private func confirmDeleteAllDuplicates(count: Int) {
+        let alert = UIAlertController(
+            title: NSLocalizedString("Delete All Duplicates", comment: ""),
+            message: String(
+                format: NSLocalizedString("Delete all %d duplicate echo-mail message(s)? This cannot be undone.", comment: ""),
+                count
+            ),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Delete All", comment: ""), style: .destructive, handler: { [weak self] _ in
+            MailStorage.shared.deleteAllMessages(inArea: MailStorage.duplicateEchomailTag)
+            self?.reloadAreas()
+        }))
+        present(alert, animated: true, completion: nil)
     }
 
     private func pollUplink() {
@@ -347,12 +382,13 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
     }
 
     override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        return true
+        return !echoAreas[indexPath.row].isDuplicates
     }
 
     override func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
         if editingStyle == .delete {
             let area = echoAreas[indexPath.row]
+            guard !area.isDuplicates else { return }
             MailStorage.shared.deleteArea(tag: area.tag)
             reloadAreas()
         }
@@ -441,7 +477,15 @@ private final class EchoAreaCell: UITableViewCell {
         let clampedDetailSize = max(12.0, min(18.0, baseFontSize))
 
         unreadDot.isHidden = area.unreadCount == 0
-        tagLabel.text = area.tag
+        if area.isDuplicates {
+            tagLabel.text = NSLocalizedString("Duplicates", comment: "").uppercased()
+            descriptionLabel.text = area.areaDescription.isEmpty
+                ? NSLocalizedString("Duplicate Echomails", comment: "")
+                : area.areaDescription
+        } else {
+            tagLabel.text = area.tag
+            descriptionLabel.text = area.areaDescription
+        }
         tagLabel.font = UIFont.systemFont(ofSize: clampedTagSize, weight: .regular)
 
         countLabel.text = "\(area.unreadCount)/\(area.totalCount)"
@@ -449,7 +493,6 @@ private final class EchoAreaCell: UITableViewCell {
             ? UIFont.systemFont(ofSize: clampedDetailSize, weight: .semibold)
             : UIFont.systemFont(ofSize: clampedDetailSize, weight: .regular)
 
-        descriptionLabel.text = area.areaDescription
         descriptionLabel.font = UIFont.systemFont(ofSize: clampedDetailSize, weight: .regular)
     }
 }

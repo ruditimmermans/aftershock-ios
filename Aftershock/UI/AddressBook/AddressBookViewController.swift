@@ -38,17 +38,6 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
         return false
     }
 
-    private var quickBossEntry: AddressBookEntry? {
-        guard isSelectionMode, let settings = GlobalSettings.instance.settings else { return nil }
-        return AddressBookEntry(
-            id: "quick-boss",
-            name: "Sysop",
-            ftnAddress: settings.uplinkFtnAddress.string4D,
-            systemName: settings.uplinkInetAddress,
-            notes: NSLocalizedString("Configured Boss Node", comment: "")
-        )
-    }
-
     init(mode: Mode = .manage) {
         self.mode = mode
         super.init(style: .plain)
@@ -194,7 +183,7 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
     }
 
     private func updateEmptyState() {
-        if filteredEntries.isEmpty && quickBossEntry == nil {
+        if filteredEntries.isEmpty {
             let label = UILabel()
             label.text = NSLocalizedString("No FidoNet nodes or points saved yet.\nTap + to add a node or point.", comment: "")
             label.numberOfLines = 0
@@ -308,28 +297,15 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
 
     // MARK: - UITableViewDataSource & Delegate
 
-    private var hasQuickBossSection: Bool {
-        return quickBossEntry != nil
-    }
-
     override func numberOfSections(in tableView: UITableView) -> Int {
-        return hasQuickBossSection ? 2 : 1
+        return 1
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        if hasQuickBossSection {
-            if section == 0 {
-                return NSLocalizedString("Boss Node (from Settings)", comment: "")
-            }
-            return NSLocalizedString("Address Book", comment: "")
-        }
         return nil
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        if hasQuickBossSection && section == 0 {
-            return 1
-        }
         return filteredEntries.count
     }
 
@@ -350,12 +326,7 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
             cell.accessoryType = isSelectionMode ? .none : .disclosureIndicator
         }
 
-        let entry: AddressBookEntry
-        if hasQuickBossSection && indexPath.section == 0, let boss = quickBossEntry {
-            entry = boss
-        } else {
-            entry = filteredEntries[indexPath.row]
-        }
+        let entry = filteredEntries[indexPath.row]
 
         let parsed = entry.parsedAddress
         let badge = (parsed?.isPoint ?? false)
@@ -379,12 +350,7 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
 
-        let entry: AddressBookEntry
-        if hasQuickBossSection && indexPath.section == 0, let boss = quickBossEntry {
-            entry = boss
-        } else {
-            entry = filteredEntries[indexPath.row]
-        }
+        let entry = filteredEntries[indexPath.row]
 
         switch mode {
         case .select(let onSelect):
@@ -401,9 +367,6 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
     }
 
     override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        if hasQuickBossSection && indexPath.section == 0 {
-            return false
-        }
         return !isSelectionMode
     }
 

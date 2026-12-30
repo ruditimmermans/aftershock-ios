@@ -206,6 +206,14 @@
 "Sent" = "Verzonden";
 "Sent Netmail" = "Verzonden Netmail";
 "No sent Netmail messages yet." = "Nog geen verzonden Netmail-berichten.";
+"Delete All" = "Alles verwijderen";
+"Delete All Sent Netmails" = "Alle verzonden Netmails verwijderen";
+"Delete all %d sent Netmail message(s)? This cannot be undone." = "Alle %d verzonden Netmail-bericht(en) verwijderen? Dit kan niet ongedaan worden gemaakt.";
+"Duplicates" = "Duplicaten";
+"Duplicate Echomails" = "Dubbele echomails";
+"No duplicate echo-mail messages." = "Geen dubbele echomail-berichten.";
+"Delete All Duplicates" = "Alle duplicaten verwijderen";
+"Delete all %d duplicate echo-mail message(s)? This cannot be undone." = "Alle %d dubbele echomail-bericht(en) verwijderen? Dit kan niet ongedaan worden gemaakt.";
 "Echoes" = "Echoes";
 "Poll uplink" = "Poll uplink";
 "More options" = "Meer opties";

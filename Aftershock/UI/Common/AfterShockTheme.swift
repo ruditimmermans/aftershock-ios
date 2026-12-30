@@ -836,4 +836,50 @@ enum AfterShockIcons {
     static func addIcon() -> UIImage {
         return cachedAddIcon
     }
+
+    private static let cachedTrashIcon: UIImage = {
+        let size = CGSize(width: 24, height: 24)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { _ in
+            UIColor.black.setStroke()
+
+            // Top lid and handle
+            let lid = UIBezierPath()
+            lid.move(to: CGPoint(x: 4.5, y: 6.5))
+            lid.addLine(to: CGPoint(x: 19.5, y: 6.5))
+            lid.move(to: CGPoint(x: 9.0, y: 6.5))
+            lid.addLine(to: CGPoint(x: 9.0, y: 4.2))
+            lid.addLine(to: CGPoint(x: 15.0, y: 4.2))
+            lid.addLine(to: CGPoint(x: 15.0, y: 6.5))
+            lid.lineWidth = 1.9
+            lid.lineCapStyle = .round
+            lid.lineJoinStyle = .round
+            lid.stroke()
+
+            // Bin body
+            let body = UIBezierPath()
+            body.move(to: CGPoint(x: 6.5, y: 6.5))
+            body.addLine(to: CGPoint(x: 7.5, y: 19.5))
+            body.addLine(to: CGPoint(x: 16.5, y: 19.5))
+            body.addLine(to: CGPoint(x: 17.5, y: 6.5))
+            body.lineWidth = 1.9
+            body.lineJoinStyle = .round
+            body.stroke()
+
+            // Inner vertical slats
+            let slats = UIBezierPath()
+            slats.move(to: CGPoint(x: 10.2, y: 10.0))
+            slats.addLine(to: CGPoint(x: 10.5, y: 16.5))
+            slats.move(to: CGPoint(x: 13.8, y: 10.0))
+            slats.addLine(to: CGPoint(x: 13.5, y: 16.5))
+            slats.lineWidth = 1.6
+            slats.lineCapStyle = .round
+            slats.stroke()
+        }.withRenderingMode(.alwaysTemplate)
+    }()
+
+    /// Crisp Holo trash/delete icon.
+    static func trashIcon() -> UIImage {
+        return cachedTrashIcon
+    }
 }
