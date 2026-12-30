@@ -32,7 +32,7 @@ class AftershockTests: XCTestCase {
     }
 
     func testAboutViewControllerAndVersion() {
-        XCTAssertEqual(AboutViewController.appVersionString, "1.8")
+        XCTAssertEqual(AboutViewController.appVersionString, "1.9")
         XCTAssertEqual(AboutViewController.appDisplayName, "AfterShock IOS")
         XCTAssertEqual(
             AboutViewController.repositoryURLString,

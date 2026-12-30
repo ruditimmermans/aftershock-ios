@@ -12,7 +12,7 @@ final class AboutViewController: UIViewController {
 
     static let repositoryURLString = "https://github.com/ruditimmermans/aftershock-ios"
     static let appDisplayName = "AfterShock IOS"
-    static let fallbackVersion = "1.8"
+    static let fallbackVersion = "1.9"
 
     private let scrollView = UIScrollView()
     private let contentStack = UIStackView()

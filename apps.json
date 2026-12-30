@@ -218,6 +218,15 @@
   ],
   "news": [
     {
+      "title": "AfterShock iOS 1.9 Released",
+      "identifier": "aftershock-ios-1.9",
+      "caption": "Places the Duplicates folder at the very bottom of the Echoes list so regular echo areas always appear first.",
+      "date": "2026-12-30T06:45:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
+    {
       "title": "AfterShock iOS 1.8 Released",
       "identifier": "aftershock-ios-1.8",
       "caption": "Sorts all Echomail, Netmail, Sent Netmail, and Duplicates by date with the newest messages at the top, and removes the redundant About item from the main overflow menu (still available in Settings).",

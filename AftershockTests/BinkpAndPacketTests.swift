@@ -1318,4 +1318,75 @@ class BinkpAndPacketTests: XCTestCase {
         let freshStorage = MailStorage(rootDirectory: tempRoot)
         XCTAssertEqual(freshStorage.getMessages(inArea: legacyArea).map { $0.subject }, ["LegacyNew", "LegacyMid", "LegacyOld"])
     }
+
+    func testDuplicatesFolderAlwaysSortedLastInEchoAreas() throws {
+        let storage = MailStorage(rootDirectory: tempRoot)
+
+        storage.ensureAreaExists(tag: "ZZZ.ECHO", description: "Last alphabetically")
+        storage.ensureAreaExists(tag: "AFTERSHOCK", description: "First alphabetically")
+        storage.ensureAreaExists(tag: "FIDOTEST", description: "Middle alphabetically")
+        storage.ensureAreaExists(tag: "~TILDE.ECHO", description: "After Z in ASCII")
+
+        let expectedAllTags = [
+            MailStorage.netmailTag,
+            MailStorage.sentNetmailTag,
+            "AFTERSHOCK",
+            "FIDOTEST",
+            "ZZZ.ECHO",
+            "~TILDE.ECHO",
+            MailStorage.duplicateEchomailTag
+        ]
+        XCTAssertEqual(storage.getAreas().map { $0.tag }, expectedAllTags)
+
+        let echoAreas = storage.getAreas().filter { !$0.isNetmailFolder }
+        XCTAssertEqual(echoAreas.map { $0.tag }, [
+            "AFTERSHOCK",
+            "FIDOTEST",
+            "ZZZ.ECHO",
+            "~TILDE.ECHO",
+            MailStorage.duplicateEchomailTag
+        ])
+        XCTAssertEqual(echoAreas.last?.isDuplicates, true)
+
+        // Adding a duplicate message must keep DUPLICATES at the very end
+        let echoMsg = StoredMessage(
+            areaTag: "AFTERSHOCK",
+            fromName: "Alice",
+            toName: "All",
+            fromAddress: "2:292/100",
+            toAddress: "2:292/854",
+            subject: "Dup Test",
+            date: Date(timeIntervalSince1970: 1_700_000_500),
+            dateString: "14 Nov 23  22:21:40",
+            body: "Body",
+            kludges: [],
+            msgId: "2:292/100 0000aaaa",
+            replyId: nil
+        )
+        XCTAssertEqual(storage.addMessages([echoMsg, echoMsg]), 1)
+        XCTAssertEqual(storage.getAreas().filter { !$0.isNetmailFolder }.last?.tag, MailStorage.duplicateEchomailTag)
+        storage.flushPendingWrites()
+
+        // Persisted areas.json with legacy order (DUPLICATES before echo areas) must still load with DUPLICATES last
+        let legacyAreas = [
+            MessageArea(tag: MailStorage.netmailTag),
+            MessageArea(tag: MailStorage.sentNetmailTag),
+            MessageArea(tag: MailStorage.duplicateEchomailTag),
+            MessageArea(tag: "AFTERSHOCK"),
+            MessageArea(tag: "ZZZ.ECHO")
+        ]
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let legacyData = try encoder.encode(legacyAreas)
+        let areasURL = storage.msgbaseDirectory.appendingPathComponent("areas.json")
+        try legacyData.write(to: areasURL, options: .atomic)
+
+        let reopened = MailStorage(rootDirectory: tempRoot)
+        let reopenedEchoes = reopened.getAreas().filter { !$0.isNetmailFolder }
+        XCTAssertEqual(reopenedEchoes.map { $0.tag }, [
+            "AFTERSHOCK",
+            "ZZZ.ECHO",
+            MailStorage.duplicateEchomailTag
+        ])
+    }
 }

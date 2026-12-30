@@ -900,7 +900,7 @@ public class MailStorage {
                 return lhs.isSentNetmail
             }
             if lhs.isDuplicates != rhs.isDuplicates {
-                return lhs.isDuplicates
+                return !lhs.isDuplicates
             }
             return lhs.tag < rhs.tag
         }
