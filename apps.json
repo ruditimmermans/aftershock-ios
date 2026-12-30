@@ -31,6 +31,16 @@
           "minOSVersion": "12.0"
         },
         {
+          "version": "2.0.1",
+          "buildVersion": "14",
+          "date": "2026-12-30T16:18:12Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v2.0.1** (build 14).\n\n- **Tag**: `v2.0.1`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `398bed1`\n\n## What's Changed\n* v2.0.1: Add Euro (€) symbol codepage support and resilient UTF-8 decoding by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/18\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.1...v2.0.1",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.0.1/Aftershock-2.0.1-unsigned.ipa",
+          "size": 17109230,
+          "sha256": "bbae1fe5249b7ed9ef25ca3723fef674fd0d771b85ca340503d4d42c6fcab6f2",
+          "minOSVersion": "12.0"
+        },
+        {
           "version": "2.0",
           "buildVersion": "12",
           "date": "2026-12-30T10:23:43Z",
@@ -153,6 +163,16 @@
               "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.1/Aftershock-2.1-unsigned.ipa",
               "size": 17107425,
               "sha256": "3f8a824c8d135af64618c6685772fc3b86e89061458204798a67ba2a72ee21c3",
+              "minOSVersion": "12.0"
+            },
+            {
+              "version": "2.0.1",
+              "buildVersion": "14",
+              "date": "2026-12-30T16:18:12Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v2.0.1** (build 14).\n\n- **Tag**: `v2.0.1`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `398bed1`\n\n## What's Changed\n* v2.0.1: Add Euro (€) symbol codepage support and resilient UTF-8 decoding by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/18\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.1...v2.0.1",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.0.1/Aftershock-2.0.1-unsigned.ipa",
+              "size": 17109230,
+              "sha256": "bbae1fe5249b7ed9ef25ca3723fef674fd0d771b85ca340503d4d42c6fcab6f2",
               "minOSVersion": "12.0"
             },
             {
