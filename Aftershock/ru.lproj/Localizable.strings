@@ -149,3 +149,8 @@
 "Latest: %@ — and %d more" = "Последнее: %@ — и ещё %d";
 "%@: %@" = "%@: %@";
 
+/* Codepages */
+"CP858 (Western Europe with €)" = "CP858 (Западная Европа с €)";
+"CP1252 (Windows Western Europe)" = "CP1252 (Windows Западная Европа)";
+"LATIN-9 (ISO-8859-15 with €)" = "LATIN-9 (ISO-8859-15 с €)";
+

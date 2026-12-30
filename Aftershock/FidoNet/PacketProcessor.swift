@@ -302,7 +302,7 @@ public class PacketProcessor {
     /// Formats the FidoNet tearline (`--- ...`) from settings (falling back to AfterShock/iOS version).
     public static func formattedTearline(
         tearlineSetting: String?,
-        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.1"
+        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0.1"
     ) -> String {
         let trimmed = (tearlineSetting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -365,7 +365,7 @@ public class PacketProcessor {
         let serialHex = PacketProcessor.nextMsgIdSerialHex()
         let msgId = "\(origAddress.string4D) \(serialHex)"
 
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.1"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0.1"
         let pidKludge = "PID: AfterShock/iOS \(version)"
         let tzutcKludge = "TZUTC: \(FidoPacket.formatTZUTC(for: now))"
 

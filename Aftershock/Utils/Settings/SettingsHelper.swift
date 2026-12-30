@@ -65,8 +65,11 @@ public class SettingsHelper {
     public static let SUPPORTED_CODEPAGES: [(value: String, title: String)] = [
         ("auto", "Device settings"),
         ("CP437", "CP437 (Western Europe and USA)"),
-        ("CP866", "CP866 (Cyrillic)"),
+        ("CP858", "CP858 (Western Europe with €)"),
         ("CP850", "CP850 (Multilingual Latin-1)"),
+        ("CP1252", "CP1252 (Windows Western Europe)"),
+        ("LATIN-9", "LATIN-9 (ISO-8859-15 with €)"),
+        ("CP866", "CP866 (Cyrillic)"),
         ("CP1251", "CP1251 (Windows Cyrillic)"),
         ("UTF-8", "UTF-8 (Unicode)")
     ]

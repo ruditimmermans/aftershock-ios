@@ -23,8 +23,11 @@
 "Codepage" = "Tekenset";
 "Device settings" = "Toestelinstellingen";
 "CP437 (Western Europe and USA)" = "CP437 (West-Europa en VS)";
+"CP858 (Western Europe with €)" = "CP858 (West-Europa met €)";
 "CP866 (Cyrillic)" = "CP866 (Cyrillisch)";
 "CP850 (Multilingual Latin-1)" = "CP850 (Meertalig Latin-1)";
+"CP1252 (Windows Western Europe)" = "CP1252 (Windows West-Europa)";
+"LATIN-9 (ISO-8859-15 with €)" = "LATIN-9 (ISO-8859-15 met €)";
 "CP1251 (Windows Cyrillic)" = "CP1251 (Windows Cyrillisch)";
 "UTF-8 (Unicode)" = "UTF-8 (Unicode)";
 "Replace russian N with H" = "Russische Н vervangen door H";

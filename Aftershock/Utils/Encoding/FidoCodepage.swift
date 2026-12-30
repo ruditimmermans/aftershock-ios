@@ -2,9 +2,9 @@
 //  FidoCodepage.swift
 //  Aftershock
 //
-//  FidoNet codepage encoder/decoder supporting CP437, CP866, CP850, CP1251,
-//  CP1252/LATIN-1, KOI8-R, UTF-8, and ASCII, including CHRS kludge parsing
-//  and CP866 Russian 'Н' (0x8D) soft-CR safety replacement.
+//  FidoNet codepage encoder/decoder supporting CP437, CP866, CP850, CP858,
+//  CP1251, CP1252, LATIN-1, LATIN-9 (ISO-8859-15), KOI8-R, UTF-8, and ASCII,
+//  including CHRS kludge parsing and CP866 Russian 'Н' (0x8D) soft-CR safety replacement.
 //
 
 import Foundation
@@ -13,13 +13,16 @@ public enum FidoCodepage: String, CaseIterable {
     case cp437 = "CP437"
     case cp866 = "CP866"
     case cp850 = "CP850"
+    case cp858 = "CP858"
     case cp1251 = "CP1251"
+    case cp1252 = "CP1252"
     case latin1 = "LATIN-1"
+    case latin9 = "LATIN-9"
     case koi8r = "KOI8-R"
     case utf8 = "UTF-8"
     case ascii = "ASCII"
 
-    /// Resolves user setting string ("auto", "CP437", "CP866", etc.) to a concrete codepage.
+    /// Resolves user setting string ("auto", "CP437", "CP858", "CP866", etc.) to a concrete codepage.
     public static func resolve(setting: String) -> FidoCodepage {
         let normalized = setting.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         if normalized == "AUTO" || normalized.isEmpty {
@@ -32,7 +35,7 @@ public enum FidoCodepage: String, CaseIterable {
         return fromCHRS(normalized) ?? .cp437
     }
 
-    /// Parses a FidoNet `CHRS:` / `CHARSET:` kludge value (e.g., `CP866 2`, `IBMPC 2`, `UTF-8 4`, `LATIN-1 2`).
+    /// Parses a FidoNet `CHRS:` / `CHARSET:` kludge value (e.g., `CP866 2`, `CP858 2`, `CP1252 2`, `UTF-8 4`, `LATIN-9 2`).
     public static func fromCHRS(_ value: String) -> FidoCodepage? {
         let token = value
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -47,13 +50,19 @@ public enum FidoCodepage: String, CaseIterable {
             return .cp437
         case "CP850", "850", "IBM850":
             return .cp850
+        case "CP858", "858", "IBM858", "IBM00858":
+            return .cp858
         case "CP1251", "1251", "WINDOWS-1251", "WIN-1251":
             return .cp1251
-        case "LATIN-1", "LATIN1", "ISO-8859-1", "CP1252", "1252", "WINDOWS-1252":
+        case "CP1252", "1252", "WINDOWS-1252", "WIN-1252":
+            return .cp1252
+        case "LATIN-1", "LATIN1", "ISO-8859-1", "ISO8859-1", "8859-1":
             return .latin1
+        case "LATIN-9", "LATIN9", "ISO-8859-15", "ISO8859-15", "8859-15":
+            return .latin9
         case "KOI8-R", "KOI8R", "KOI8":
             return .koi8r
-        case "UTF-8", "UTF8":
+        case "UTF-8", "UTF8", "UTF_8":
             return .utf8
         case "ASCII", "US-ASCII":
             return .ascii
@@ -68,8 +77,11 @@ public enum FidoCodepage: String, CaseIterable {
         case .cp437: return "CP437 2"
         case .cp866: return "CP866 2"
         case .cp850: return "CP850 2"
+        case .cp858: return "CP858 2"
         case .cp1251: return "CP1251 2"
+        case .cp1252: return "CP1252 2"
         case .latin1: return "LATIN-1 2"
+        case .latin9: return "LATIN-9 2"
         case .koi8r: return "KOI8-R 2"
         case .utf8: return "UTF-8 4"
         case .ascii: return "ASCII 2"
@@ -80,22 +92,27 @@ public enum FidoCodepage: String, CaseIterable {
     public func decode(_ data: Data) -> String {
         switch self {
         case .utf8:
-            if let str = String(data: data, encoding: .utf8) {
-                return str
-            }
-            return FidoCodepage.cp437.decode(data)
+            return FidoCodepage.decodeUTF8WithFallback(data)
         case .ascii:
             return String(bytes: data, encoding: .ascii) ?? FidoCodepage.decodeTable(data, table: FidoCodepage.cp437High)
         case .latin1:
-            return String(bytes: data, encoding: .isoLatin1) ?? ""
+            // Decode 0x80..0x9F via Windows-1252 (WHATWG standard) so € (0x80) and Windows
+            // punctuation sent under CHRS: LATIN-1 2 display properly instead of C1 controls.
+            return FidoCodepage.decodeTable(data, table: FidoCodepage.cp1252High)
+        case .latin9:
+            return FidoCodepage.decodeTable(data, table: FidoCodepage.latin9High)
         case .cp437:
             return FidoCodepage.decodeTable(data, table: FidoCodepage.cp437High)
         case .cp866:
             return FidoCodepage.decodeTable(data, table: FidoCodepage.cp866High)
         case .cp850:
             return FidoCodepage.decodeTable(data, table: FidoCodepage.cp850High)
+        case .cp858:
+            return FidoCodepage.decodeTable(data, table: FidoCodepage.cp858High)
         case .cp1251:
             return FidoCodepage.decodeTable(data, table: FidoCodepage.cp1251High)
+        case .cp1252:
+            return FidoCodepage.decodeTable(data, table: FidoCodepage.cp1252High)
         case .koi8r:
             return FidoCodepage.decodeTable(data, table: FidoCodepage.koi8rHigh)
         }
@@ -164,16 +181,148 @@ public enum FidoCodepage: String, CaseIterable {
                 }
             }
             return Data(bytes)
+        case .latin9:
+            return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.latin9Reverse, replaceRussianN: false)
         case .cp437:
             return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.cp437Reverse, replaceRussianN: false)
         case .cp866:
             return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.cp866Reverse, replaceRussianN: replaceRussianN)
         case .cp850:
             return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.cp850Reverse, replaceRussianN: false)
+        case .cp858:
+            return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.cp858Reverse, replaceRussianN: false)
         case .cp1251:
             return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.cp1251Reverse, replaceRussianN: false)
+        case .cp1252:
+            return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.cp1252Reverse, replaceRussianN: false)
         case .koi8r:
             return FidoCodepage.encodeTable(composed, reverseMap: FidoCodepage.koi8rReverse, replaceRussianN: false)
+        }
+    }
+
+    /// Returns true if all supplied raw byte buffers are strictly valid UTF-8 and at least one
+    /// contains a plausible multi-byte UTF-8 sequence (such as € U+20AC, Western accents, Cyrillic,
+    /// punctuation, box drawing, or emoji). Used to auto-detect untagged UTF-8 inbound packets
+    /// without misclassifying legacy CP437/CP850/CP866 messages.
+    public static func looksLikeUTF8(_ buffers: [Data]) -> Bool {
+        var foundMultiByte = false
+        for data in buffers {
+            guard !data.isEmpty else { continue }
+            var hasHighByte = false
+            for byte in data where byte >= 0x80 {
+                hasHighByte = true
+                break
+            }
+            guard hasHighByte else { continue }
+            guard let decoded = String(data: data, encoding: .utf8) else {
+                return false
+            }
+            for scalar in decoded.unicodeScalars where scalar.value >= 0x80 {
+                if !isPlausibleFidoUTF8Scalar(scalar.value) {
+                    return false
+                }
+                foundMultiByte = true
+            }
+        }
+        return foundMultiByte
+    }
+
+    private static func isPlausibleFidoUTF8Scalar(_ v: UInt32) -> Bool {
+        switch v {
+        case 0x00A0...0x024F, // Latin-1 Supplement & Latin Extended-A/B
+             0x0370...0x052F, // Greek & Cyrillic
+             0x1E00...0x1EFF, // Latin Extended Additional
+             0x2000...0x206F, // General Punctuation
+             0x20A0...0x20CF, // Currency Symbols (including € U+20AC)
+             0x2100...0x27BF, // Letterlike, Arrows, Math, Box Drawing, Dingbats
+             0x3000...0x9FFF, // CJK / Kana
+             0xAC00...0xD7AF, // Hangul
+             0xFE00...0xFE0F, // Variation Selectors
+             0x1F000...0x1FAFF: // Emoji & Symbols
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Decodes UTF-8 bytes with per-sequence resilience: valid multi-byte UTF-8 sequences
+    /// (such as € = E2 82 AC) always decode as UTF-8, while isolated invalid bytes (such as
+    /// stray CP437 characters in quoted replies or origin lines) fall back to CP437 rather
+    /// than discarding UTF-8 decoding for the entire message.
+    private static func decodeUTF8WithFallback(_ data: Data) -> String {
+        if let str = String(data: data, encoding: .utf8) {
+            return str
+        }
+        let bytes = Array(data)
+        let count = bytes.count
+        var scalars = String.UnicodeScalarView()
+        scalars.reserveCapacity(count)
+
+        var i = 0
+        while i < count {
+            let b0 = bytes[i]
+            if b0 < 0x80 {
+                scalars.append(UnicodeScalar(b0))
+                i += 1
+            } else if b0 >= 0xC2 && b0 <= 0xDF && i + 1 < count {
+                let b1 = bytes[i + 1]
+                if (b1 & 0xC0) == 0x80 {
+                    let cp = (UInt32(b0 & 0x1F) << 6) | UInt32(b1 & 0x3F)
+                    if let scalar = UnicodeScalar(cp) {
+                        scalars.append(scalar)
+                        i += 2
+                        continue
+                    }
+                }
+                appendCP437FallbackByte(b0, to: &scalars)
+                i += 1
+            } else if b0 >= 0xE0 && b0 <= 0xEF && i + 2 < count {
+                let b1 = bytes[i + 1]
+                let b2 = bytes[i + 2]
+                let validContinuation = (b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80
+                let notOverlongOrSurrogate = !(b0 == 0xE0 && b1 < 0xA0) && !(b0 == 0xED && b1 >= 0xA0)
+                if validContinuation && notOverlongOrSurrogate {
+                    let cp = (UInt32(b0 & 0x0F) << 12) | (UInt32(b1 & 0x3F) << 6) | UInt32(b2 & 0x3F)
+                    if let scalar = UnicodeScalar(cp) {
+                        scalars.append(scalar)
+                        i += 3
+                        continue
+                    }
+                }
+                appendCP437FallbackByte(b0, to: &scalars)
+                i += 1
+            } else if b0 >= 0xF0 && b0 <= 0xF4 && i + 3 < count {
+                let b1 = bytes[i + 1]
+                let b2 = bytes[i + 2]
+                let b3 = bytes[i + 3]
+                let validContinuation = (b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80 && (b3 & 0xC0) == 0x80
+                let validRange = !(b0 == 0xF0 && b1 < 0x90) && !(b0 == 0xF4 && b1 >= 0x90)
+                if validContinuation && validRange {
+                    let cp = (UInt32(b0 & 0x07) << 18) | (UInt32(b1 & 0x3F) << 12) | (UInt32(b2 & 0x3F) << 6) | UInt32(b3 & 0x3F)
+                    if let scalar = UnicodeScalar(cp) {
+                        scalars.append(scalar)
+                        i += 4
+                        continue
+                    }
+                }
+                appendCP437FallbackByte(b0, to: &scalars)
+                i += 1
+            } else {
+                appendCP437FallbackByte(b0, to: &scalars)
+                i += 1
+            }
+        }
+        return String(scalars)
+    }
+
+    private static func appendCP437FallbackByte(_ byte: UInt8, to scalars: inout String.UnicodeScalarView) {
+        // Strip isolated FTS-0001 soft-CR (0x8D) bytes that are not part of a valid UTF-8 sequence.
+        if byte == 0x8D { return }
+        let codePoint = cp437High[Int(byte - 0x80)]
+        if let scalar = UnicodeScalar(codePoint) {
+            scalars.append(scalar)
+        } else {
+            scalars.append(UnicodeScalar(0x3F))
         }
     }
 
@@ -381,6 +530,26 @@ public enum FidoCodepage: String, CaseIterable {
         0x00B0, 0x00A8, 0x00B7, 0x00B9, 0x00B3, 0x00B2, 0x25A0, 0x00A0
     ]
 
+    /// CP858 (DOS Multilingual Latin-1 with Euro at 0xD5) 0x80..0xFF
+    private static let cp858High: [UInt16] = [
+        0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
+        0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x00EC, 0x00C4, 0x00C5,
+        0x00C9, 0x00E6, 0x00C6, 0x00F4, 0x00F6, 0x00F2, 0x00FB, 0x00F9,
+        0x00FF, 0x00D6, 0x00DC, 0x00F8, 0x00A3, 0x00D8, 0x00D7, 0x0192,
+        0x00E1, 0x00ED, 0x00F3, 0x00FA, 0x00F1, 0x00D1, 0x00AA, 0x00BA,
+        0x00BF, 0x00AE, 0x00AC, 0x00BD, 0x00BC, 0x00A1, 0x00AB, 0x00BB,
+        0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x00C1, 0x00C2, 0x00C0,
+        0x00A9, 0x2563, 0x2551, 0x2557, 0x255D, 0x00A2, 0x00A5, 0x2510,
+        0x2514, 0x2534, 0x252C, 0x251C, 0x2500, 0x253C, 0x00E3, 0x00C3,
+        0x255A, 0x2554, 0x2569, 0x2566, 0x2560, 0x2550, 0x256C, 0x00A4,
+        0x00F0, 0x00D0, 0x00CA, 0x00CB, 0x00C8, 0x20AC, 0x00CD, 0x00CE,
+        0x00CF, 0x2518, 0x250C, 0x2588, 0x2584, 0x00A6, 0x00CC, 0x2580,
+        0x00D3, 0x00DF, 0x00D4, 0x00D2, 0x00F5, 0x00D5, 0x00B5, 0x00FE,
+        0x00DE, 0x00DA, 0x00DB, 0x00D9, 0x00FD, 0x00DD, 0x00AF, 0x00B4,
+        0x00AD, 0x00B1, 0x2017, 0x00BE, 0x00B6, 0x00A7, 0x00F7, 0x00B8,
+        0x00B0, 0x00A8, 0x00B7, 0x00B9, 0x00B3, 0x00B2, 0x25A0, 0x00A0
+    ]
+
     /// CP1251 (Windows Cyrillic) 0x80..0xFF
     private static let cp1251High: [UInt16] = [
         0x0402, 0x0403, 0x201A, 0x0453, 0x201E, 0x2026, 0x2020, 0x2021,
@@ -399,6 +568,46 @@ public enum FidoCodepage: String, CaseIterable {
         0x0438, 0x0439, 0x043A, 0x043B, 0x043C, 0x043D, 0x043E, 0x043F,
         0x0440, 0x0441, 0x0442, 0x0443, 0x0444, 0x0445, 0x0446, 0x0447,
         0x0448, 0x0449, 0x044A, 0x044B, 0x044C, 0x044D, 0x044E, 0x044F
+    ]
+
+    /// CP1252 (Windows Western Europe with Euro at 0x80) 0x80..0xFF
+    private static let cp1252High: [UInt16] = [
+        0x20AC, 0x003F, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+        0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x003F, 0x017D, 0x003F,
+        0x003F, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+        0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x003F, 0x017E, 0x0178,
+        0x00A0, 0x00A1, 0x00A2, 0x00A3, 0x00A4, 0x00A5, 0x00A6, 0x00A7,
+        0x00A8, 0x00A9, 0x00AA, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x00AF,
+        0x00B0, 0x00B1, 0x00B2, 0x00B3, 0x00B4, 0x00B5, 0x00B6, 0x00B7,
+        0x00B8, 0x00B9, 0x00BA, 0x00BB, 0x00BC, 0x00BD, 0x00BE, 0x00BF,
+        0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4, 0x00C5, 0x00C6, 0x00C7,
+        0x00C8, 0x00C9, 0x00CA, 0x00CB, 0x00CC, 0x00CD, 0x00CE, 0x00CF,
+        0x00D0, 0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D5, 0x00D6, 0x00D7,
+        0x00D8, 0x00D9, 0x00DA, 0x00DB, 0x00DC, 0x00DD, 0x00DE, 0x00DF,
+        0x00E0, 0x00E1, 0x00E2, 0x00E3, 0x00E4, 0x00E5, 0x00E6, 0x00E7,
+        0x00E8, 0x00E9, 0x00EA, 0x00EB, 0x00EC, 0x00ED, 0x00EE, 0x00EF,
+        0x00F0, 0x00F1, 0x00F2, 0x00F3, 0x00F4, 0x00F5, 0x00F6, 0x00F7,
+        0x00F8, 0x00F9, 0x00FA, 0x00FB, 0x00FC, 0x00FD, 0x00FE, 0x00FF
+    ]
+
+    /// LATIN-9 / ISO-8859-15 (Western Europe with Euro at 0xA4) 0x80..0xFF
+    private static let latin9High: [UInt16] = [
+        0x0080, 0x0081, 0x0082, 0x0083, 0x0084, 0x0085, 0x0086, 0x0087,
+        0x0088, 0x0089, 0x008A, 0x008B, 0x008C, 0x008D, 0x008E, 0x008F,
+        0x0090, 0x0091, 0x0092, 0x0093, 0x0094, 0x0095, 0x0096, 0x0097,
+        0x0098, 0x0099, 0x009A, 0x009B, 0x009C, 0x009D, 0x009E, 0x009F,
+        0x00A0, 0x00A1, 0x00A2, 0x00A3, 0x20AC, 0x00A5, 0x0160, 0x00A7,
+        0x0161, 0x00A9, 0x00AA, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x00AF,
+        0x00B0, 0x00B1, 0x00B2, 0x00B3, 0x017D, 0x00B5, 0x00B6, 0x00B7,
+        0x017E, 0x00B9, 0x00BA, 0x00BB, 0x0152, 0x0153, 0x0178, 0x00BF,
+        0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4, 0x00C5, 0x00C6, 0x00C7,
+        0x00C8, 0x00C9, 0x00CA, 0x00CB, 0x00CC, 0x00CD, 0x00CE, 0x00CF,
+        0x00D0, 0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D5, 0x00D6, 0x00D7,
+        0x00D8, 0x00D9, 0x00DA, 0x00DB, 0x00DC, 0x00DD, 0x00DE, 0x00DF,
+        0x00E0, 0x00E1, 0x00E2, 0x00E3, 0x00E4, 0x00E5, 0x00E6, 0x00E7,
+        0x00E8, 0x00E9, 0x00EA, 0x00EB, 0x00EC, 0x00ED, 0x00EE, 0x00EF,
+        0x00F0, 0x00F1, 0x00F2, 0x00F3, 0x00F4, 0x00F5, 0x00F6, 0x00F7,
+        0x00F8, 0x00F9, 0x00FA, 0x00FB, 0x00FC, 0x00FD, 0x00FE, 0x00FF
     ]
 
     /// KOI8-R 0x80..0xFF
@@ -424,6 +633,9 @@ public enum FidoCodepage: String, CaseIterable {
     private static let cp437Reverse = buildReverseMap(cp437High)
     private static let cp866Reverse = buildReverseMap(cp866High)
     private static let cp850Reverse = buildReverseMap(cp850High)
+    private static let cp858Reverse = buildReverseMap(cp858High)
     private static let cp1251Reverse = buildReverseMap(cp1251High)
+    private static let cp1252Reverse = buildReverseMap(cp1252High)
+    private static let latin9Reverse = buildReverseMap(latin9High)
     private static let koi8rReverse = buildReverseMap(koi8rHigh)
 }

@@ -23,8 +23,11 @@
 "Codepage" = "Codepage";
 "Device settings" = "Device settings";
 "CP437 (Western Europe and USA)" = "CP437 (Western Europe and USA)";
+"CP858 (Western Europe with €)" = "CP858 (Western Europe with €)";
 "CP866 (Cyrillic)" = "CP866 (Cyrillic)";
 "CP850 (Multilingual Latin-1)" = "CP850 (Multilingual Latin-1)";
+"CP1252 (Windows Western Europe)" = "CP1252 (Windows Western Europe)";
+"LATIN-9 (ISO-8859-15 with €)" = "LATIN-9 (ISO-8859-15 with €)";
 "CP1251 (Windows Cyrillic)" = "CP1251 (Windows Cyrillic)";
 "UTF-8 (Unicode)" = "UTF-8 (Unicode)";
 "Replace russian N with H" = "Replace russian N with H";
