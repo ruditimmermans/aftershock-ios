@@ -21,6 +21,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.9",
+          "buildVersion": "11",
+          "date": "2026-12-30T06:57:32Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v1.9** (build 11).\n\n- **Tag**: `v1.9`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `51f2d23`\n\n## What's Changed\n* v1.9: Sort Duplicates folder last in Echoes by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/14\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v1.8...v1.9",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v1.9/Aftershock-1.9-unsigned.ipa",
+          "size": 17051514,
+          "sha256": "1b27508002c0cae262bb4656e87540f8386f3fe37a87d138d80a60a9ac4b9947",
+          "minOSVersion": "12.0"
+        },
+        {
           "version": "1.8",
           "buildVersion": "10",
           "date": "2026-12-30T05:21:52Z",
@@ -115,6 +125,16 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "1.9",
+              "buildVersion": "11",
+              "date": "2026-12-30T06:57:32Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v1.9** (build 11).\n\n- **Tag**: `v1.9`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `51f2d23`\n\n## What's Changed\n* v1.9: Sort Duplicates folder last in Echoes by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/14\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v1.8...v1.9",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v1.9/Aftershock-1.9-unsigned.ipa",
+              "size": 17051514,
+              "sha256": "1b27508002c0cae262bb4656e87540f8386f3fe37a87d138d80a60a9ac4b9947",
+              "minOSVersion": "12.0"
+            },
             {
               "version": "1.8",
               "buildVersion": "10",
