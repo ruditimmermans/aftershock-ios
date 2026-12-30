@@ -7,6 +7,7 @@
 //
 
 import UIKit
+import UserNotifications
 
 final class SettingsViewController: UITableViewController {
 
@@ -14,6 +15,7 @@ final class SettingsViewController: UITableViewController {
         case fidoNetwork
         case identity
         case binkdOptions
+        case notifications
         case nodelist
         case composing
         case appearanceAndStorage
@@ -28,6 +30,8 @@ final class SettingsViewController: UITableViewController {
                 return NSLocalizedString("Personal & Station Settings", comment: "")
             case .binkdOptions:
                 return NSLocalizedString("Binkd / Polling Settings", comment: "")
+            case .notifications:
+                return NSLocalizedString("Notifications", comment: "")
             case .nodelist:
                 return NSLocalizedString("Nodelist", comment: "")
             case .composing:
@@ -47,6 +51,8 @@ final class SettingsViewController: UITableViewController {
                 return NSLocalizedString("Enter your FidoNet node/point address (space-separated for AKAs, e.g. 2:292/854.1) and your boss/uplink node number (e.g. 2:292/854). Leave Packet Password empty to reuse the Boss Session Password.", comment: "")
             case .binkdOptions:
                 return NSLocalizedString("CRAM-MD5 encrypts authentication with binkd servers that advertise OPT CRAM-MD5. Enable Scheduled Auto-Poll to automatically poll your boss node at configured daily times.", comment: "")
+            case .notifications:
+                return NSLocalizedString("Receive notifications when new Netmail or Echomail arrives. \"Addressed to Me\" notifies you for Echomail addressed to your configured Sysop Name. Enable Scheduled Auto-Poll above to check for mail automatically in the background.", comment: "")
             case .nodelist:
                 return NSLocalizedString("Enable FidoNet Nodelist lookup to search nodes and address messages directly from the editor. Updates automatically daily or weekly via nodelist.fidonet.cc/nodelists.", comment: "")
             case .composing:
@@ -73,6 +79,9 @@ final class SettingsViewController: UITableViewController {
         case connectionTimeout
         case autoPollEnabled
         case autoPollTimes
+        case notifyNetmailEnabled
+        case notifyEchomailMode
+        case notificationPermissionStatus
         case nodelistEnabled
         case nodelistUpdateFrequency
         case nodelistURL
@@ -152,6 +161,12 @@ final class SettingsViewController: UITableViewController {
             name: NodelistManager.stateChangedNotification,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(notificationStatusChanged),
+            name: MailNotificationManager.authorizationStatusDidChangeNotification,
+            object: nil
+        )
     }
 
     deinit {
@@ -160,6 +175,7 @@ final class SettingsViewController: UITableViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        MailNotificationManager.shared.refreshAuthorizationStatus()
         if hasAppearedOnce {
             tableView.reloadData()
         } else {
@@ -186,8 +202,23 @@ final class SettingsViewController: UITableViewController {
         )
     }
 
+    private func applyNotificationPreferencesImmediately() {
+        SettingsHelper.persistNotificationPreferences(
+            notifyNetmail: draft.notifyNetmailEnabled,
+            notifyEchomailMode: draft.notifyEchomailMode
+        )
+        if draft.notifyNetmailEnabled || draft.notifyEchomailMode != "off" {
+            MailNotificationManager.shared.requestAuthorizationIfNeeded()
+        }
+        MailNotificationManager.shared.updateApplicationBadge()
+    }
+
     @objc private func nodelistStatusChanged() {
         tableView.reloadSections(IndexSet(integer: Section.nodelist.rawValue), with: .none)
+    }
+
+    @objc private func notificationStatusChanged() {
+        tableView.reloadSections(IndexSet(integer: Section.notifications.rawValue), with: .none)
     }
 
     @objc private func saveTapped() {
@@ -198,6 +229,10 @@ final class SettingsViewController: UITableViewController {
             if validated.nodelistEnabled {
                 NodelistManager.shared.updateIfDue()
             }
+            if validated.notifyNetmailEnabled || validated.notifyEchomailMode != "off" {
+                MailNotificationManager.shared.requestAuthorizationIfNeeded()
+            }
+            MailNotificationManager.shared.updateApplicationBadge(settings: validated)
             let nodeStr = validated.primaryAddress?.string4D ?? "-"
             let bossStr = validated.uplinkFtnAddress.string4D
             Logger.instance.log(message: "Settings saved: Node \(nodeStr) -> Boss \(bossStr) (\(validated.uplinkInetAddress):\(validated.uplinkInetPort))")
@@ -247,6 +282,7 @@ final class SettingsViewController: UITableViewController {
             self.draft = SettingsHelper.RawSettings.defaults()
             self.applyAppearancePreferencesImmediately()
             self.applyNodelistPreferencesImmediately()
+            self.applyNotificationPreferencesImmediately()
             self.tableView.reloadData()
         }))
         present(alert, animated: true, completion: nil)
@@ -270,6 +306,8 @@ final class SettingsViewController: UITableViewController {
             return [.sysopName, .stationName, .location]
         case .binkdOptions:
             return [.useCramMD5, .autoTossAfterPoll, .connectionTimeout, .autoPollEnabled, .autoPollTimes]
+        case .notifications:
+            return [.notifyNetmailEnabled, .notifyEchomailMode, .notificationPermissionStatus]
         case .nodelist:
             return [.nodelistEnabled, .nodelistUpdateFrequency, .nodelistURL, .nodelistUpdateNow, .nodelistBrowse]
         case .composing:
@@ -617,6 +655,52 @@ final class SettingsViewController: UITableViewController {
                 : ScheduledPollTime.formatList(parsed)
             return cell
 
+        case .notifyNetmailEnabled:
+            let cell = tableView.dequeueReusableCell(withIdentifier: SettingsSwitchCell.reuseIdentifier, for: indexPath) as! SettingsSwitchCell
+            cell.configure(title: NSLocalizedString("Notify on Netmail", comment: ""), isOn: draft.notifyNetmailEnabled) { [weak self] isOn in
+                guard let self = self else { return }
+                self.draft.notifyNetmailEnabled = isOn
+                self.applyNotificationPreferencesImmediately()
+            }
+            return cell
+
+        case .notifyEchomailMode:
+            let cell = makeValueCell()
+            cell.textLabel?.text = NSLocalizedString("Notify on Echomail", comment: "")
+            let match = SettingsHelper.SUPPORTED_NOTIFY_ECHOMAIL_MODES.first { $0.value == draft.notifyEchomailMode }
+            cell.detailTextLabel?.text = match.map { NSLocalizedString($0.title, comment: "") } ?? NSLocalizedString("Addressed to Me", comment: "")
+            return cell
+
+        case .notificationPermissionStatus:
+            let cell: UITableViewCell
+            if let dequeued = tableView.dequeueReusableCell(withIdentifier: "NotificationStatusCell") {
+                cell = dequeued
+            } else {
+                cell = UITableViewCell(style: .value1, reuseIdentifier: "NotificationStatusCell")
+                cell.backgroundColor = AfterShockTheme.groupedCellBackground
+                let selectedBg = UIView()
+                selectedBg.backgroundColor = AfterShockTheme.cellSelected
+                cell.selectedBackgroundView = selectedBg
+                cell.textLabel?.textColor = AfterShockTheme.primaryText
+                cell.accessoryType = .disclosureIndicator
+            }
+            cell.textLabel?.text = NSLocalizedString("iOS Notification Permission", comment: "")
+            switch MailNotificationManager.shared.authorizationStatus {
+            case .authorized, .provisional:
+                cell.detailTextLabel?.text = NSLocalizedString("Allowed", comment: "")
+                cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
+            case .denied:
+                cell.detailTextLabel?.text = NSLocalizedString("Disabled", comment: "")
+                cell.detailTextLabel?.textColor = AfterShockTheme.destructiveRed
+            case .notDetermined:
+                cell.detailTextLabel?.text = NSLocalizedString("Not Requested", comment: "")
+                cell.detailTextLabel?.textColor = AfterShockTheme.accentBlue
+            @unknown default:
+                cell.detailTextLabel?.text = NSLocalizedString("Allowed", comment: "")
+                cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
+            }
+            return cell
+
         case .nodelistEnabled:
             let cell = tableView.dequeueReusableCell(withIdentifier: SettingsSwitchCell.reuseIdentifier, for: indexPath) as! SettingsSwitchCell
             cell.configure(title: NSLocalizedString("Enable Nodelist", comment: ""), isOn: draft.nodelistEnabled) { [weak self] isOn in
@@ -766,6 +850,27 @@ final class SettingsViewController: UITableViewController {
                 self?.tableView.reloadData()
             }
             navigationController?.pushViewController(editor, animated: true)
+
+        case .notifyEchomailMode:
+            let options = SettingsHelper.SUPPORTED_NOTIFY_ECHOMAIL_MODES.map { ($0.value, NSLocalizedString($0.title, comment: "")) }
+            let picker = OptionSelectionViewController(
+                title: NSLocalizedString("Notify on Echomail", comment: ""),
+                options: options,
+                selectedValue: draft.notifyEchomailMode
+            ) { [weak self] selected in
+                guard let self = self else { return }
+                self.draft.notifyEchomailMode = selected
+                self.applyNotificationPreferencesImmediately()
+                self.tableView.reloadData()
+            }
+            navigationController?.pushViewController(picker, animated: true)
+
+        case .notificationPermissionStatus:
+            if MailNotificationManager.shared.authorizationStatus == .notDetermined {
+                MailNotificationManager.shared.requestAuthorizationIfNeeded()
+            } else if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(settingsURL, options: [:], completionHandler: nil)
+            }
 
         case .nodelistUpdateFrequency:
             let options = SettingsHelper.SUPPORTED_NODELIST_FREQUENCIES.map { ($0.value, NSLocalizedString($0.title, comment: "")) }

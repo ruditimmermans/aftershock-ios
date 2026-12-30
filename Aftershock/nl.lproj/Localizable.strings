@@ -280,3 +280,24 @@
 "Server returned HTTP status %d while downloading the nodelist." = "De server gaf HTTP-status %d terug tijdens het downloaden van de nodelist.";
 "Downloaded nodelist file was empty." = "Het gedownloade nodelist-bestand was leeg.";
 "Could not parse any FidoNet nodes from the downloaded file." = "Kon geen FidoNet-nodes lezen uit het gedownloade bestand.";
+
+/* Notifications */
+"Notifications" = "Meldingen";
+"Notify on Netmail" = "Melding bij Netmail";
+"Notify on Echomail" = "Melding bij Echomail";
+"Addressed to Me" = "Aan mij gericht";
+"All Messages" = "Alle berichten";
+"Off" = "Uit";
+"iOS Notification Permission" = "iOS-meldingstoestemming";
+"Allowed" = "Toegestaan";
+"Disabled" = "Uitgeschakeld";
+"Not Requested" = "Niet aangevraagd";
+"Receive notifications when new Netmail or Echomail arrives. \"Addressed to Me\" notifies you for Echomail addressed to your configured Sysop Name. Enable Scheduled Auto-Poll above to check for mail automatically in the background." = "Ontvang meldingen wanneer nieuwe Netmail of Echomail binnenkomt. \"Aan mij gericht\" meldt Echomail die aan uw ingestelde sysop-naam is geadresseerd. Schakel Geplande Auto-Poll hierboven in om automatisch op de achtergrond op nieuwe berichten te controleren.";
+"New Netmail" = "Nieuwe Netmail";
+"%d New Netmails" = "%d nieuwe Netmails";
+"New Echomail in %@" = "Nieuwe Echomail in %@";
+"%d New Echomails in %@" = "%d nieuwe Echomails in %@";
+"%d New Echomails" = "%d nieuwe Echomails";
+"Latest: %@ — and %d more" = "Laatste: %@ — en %d meer";
+"%@: %@" = "%@: %@";
+

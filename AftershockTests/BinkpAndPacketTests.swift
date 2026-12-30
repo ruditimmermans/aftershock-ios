@@ -1389,4 +1389,341 @@ class BinkpAndPacketTests: XCTestCase {
             MailStorage.duplicateEchomailTag
         ])
     }
+
+    // MARK: - Notification Tests
+
+    func testNotificationFilteringForNetmailAndPersonalEchomail() {
+        let baseDate = Date(timeIntervalSince1970: 1_700_100_000)
+
+        func makeMsg(
+            area: String,
+            from: String = "Alice",
+            to: String,
+            subject: String,
+            isRead: Bool = false,
+            isOutbound: Bool = false,
+            offset: TimeInterval = 0
+        ) -> StoredMessage {
+            return StoredMessage(
+                areaTag: area,
+                fromName: from,
+                toName: to,
+                fromAddress: "2:292/100",
+                toAddress: "2:292/854.1",
+                subject: subject,
+                date: baseDate.addingTimeInterval(offset),
+                dateString: "15 Nov 23  12:00:00",
+                body: "Body text",
+                kludges: [],
+                msgId: "2:292/100 \(UUID().uuidString.prefix(8))",
+                replyId: nil,
+                isRead: isRead,
+                isOutbound: isOutbound,
+                isSent: isOutbound
+            )
+        }
+
+        let inboundNetmail = makeMsg(area: MailStorage.netmailTag, to: "Sysop", subject: "Private hello")
+        let outboundNetmail = makeMsg(area: MailStorage.netmailTag, to: "Bob", subject: "Sent out", isOutbound: true)
+        let sentFolderNetmail = makeMsg(area: MailStorage.sentNetmailTag, to: "Bob", subject: "In sent folder", isOutbound: true)
+        let personalEchoExact = makeMsg(area: "FIDOTEST", to: "Rudi Timmermans", subject: "Exact match")
+        let personalEchoCaseAndUnderscore = makeMsg(area: "AFTERSHOCK", to: "rudi_timmermans (2)", subject: "Normalized match")
+        let generalEchoAll = makeMsg(area: "FIDOTEST", to: "All", subject: "General broadcast")
+        let otherPersonEcho = makeMsg(area: "FIDOTEST", to: "Jane Doe", subject: "For Jane")
+        let duplicateEcho = makeMsg(area: MailStorage.duplicateEchomailTag, to: "Rudi Timmermans", subject: "Duplicate copy")
+        let outboundEcho = makeMsg(area: "FIDOTEST", to: "Rudi Timmermans", subject: "Outbound echo", isOutbound: true)
+        let alreadyReadEcho = makeMsg(area: "FIDOTEST", to: "Rudi Timmermans", subject: "Already read", isRead: true)
+
+        let allMessages = [
+            inboundNetmail,
+            outboundNetmail,
+            sentFolderNetmail,
+            personalEchoExact,
+            personalEchoCaseAndUnderscore,
+            generalEchoAll,
+            otherPersonEcho,
+            duplicateEcho,
+            outboundEcho,
+            alreadyReadEcho
+        ]
+
+        // Default mode: Netmail ON, Echomail = personal ("Addressed to Me")
+        let personalPrefs = MailNotificationPreferences(
+            notifyNetmail: true,
+            notifyEchomailMode: "personal",
+            sysopName: "Rudi Timmermans"
+        )
+        let filteredPersonal = MailNotificationManager.filterNotifiableMessages(allMessages, preferences: personalPrefs)
+        XCTAssertEqual(filteredPersonal.netmail.map { $0.subject }, ["Private hello"])
+        XCTAssertEqual(filteredPersonal.echomail.map { $0.subject }, ["Exact match", "Normalized match"])
+
+        // Mode = "all": all inbound non-duplicate unread echomail messages match
+        let allEchoPrefs = MailNotificationPreferences(
+            notifyNetmail: true,
+            notifyEchomailMode: "all",
+            sysopName: "Rudi Timmermans"
+        )
+        let filteredAll = MailNotificationManager.filterNotifiableMessages(allMessages, preferences: allEchoPrefs)
+        XCTAssertEqual(filteredAll.netmail.count, 1)
+        XCTAssertEqual(filteredAll.echomail.count, 4)
+
+        // Netmail disabled, Echomail personal enabled
+        let echoOnlyPrefs = MailNotificationPreferences(
+            notifyNetmail: false,
+            notifyEchomailMode: "personal",
+            sysopName: "Rudi Timmermans"
+        )
+        let filteredEchoOnly = MailNotificationManager.filterNotifiableMessages(allMessages, preferences: echoOnlyPrefs)
+        XCTAssertTrue(filteredEchoOnly.netmail.isEmpty)
+        XCTAssertEqual(filteredEchoOnly.echomail.count, 2)
+
+        // Both disabled -> nothing notified
+        let disabledPrefs = MailNotificationPreferences(
+            notifyNetmail: false,
+            notifyEchomailMode: "off",
+            sysopName: "Rudi Timmermans"
+        )
+        let filteredDisabled = MailNotificationManager.filterNotifiableMessages(allMessages, preferences: disabledPrefs)
+        XCTAssertTrue(filteredDisabled.netmail.isEmpty)
+        XCTAssertTrue(filteredDisabled.echomail.isEmpty)
+
+        // Empty sysopName in personal mode must not falsely match echomails
+        let emptySysopPrefs = MailNotificationPreferences(
+            notifyNetmail: true,
+            notifyEchomailMode: "personal",
+            sysopName: "   "
+        )
+        let filteredEmptySysop = MailNotificationManager.filterNotifiableMessages(allMessages, preferences: emptySysopPrefs)
+        XCTAssertEqual(filteredEmptySysop.netmail.count, 1)
+        XCTAssertTrue(filteredEmptySysop.echomail.isEmpty)
+    }
+
+    func testNotificationPayloadFormattingAndTargetParsing() {
+        let t1 = Date(timeIntervalSince1970: 1_700_200_000)
+        let t2 = Date(timeIntervalSince1970: 1_700_200_100)
+
+        let net1 = StoredMessage(
+            id: "net-1",
+            areaTag: MailStorage.netmailTag,
+            fromName: "Bob",
+            toName: "Rudi Timmermans",
+            fromAddress: "2:292/100",
+            toAddress: "2:292/854.1",
+            subject: "Welcome to FidoNet",
+            date: t1,
+            dateString: "15 Nov 23  12:00:00",
+            body: "Hi Rudi",
+            kludges: [],
+            msgId: "2:292/100 00000001",
+            replyId: nil
+        )
+        let echo1 = StoredMessage(
+            id: "echo-1",
+            areaTag: "FIDOTEST",
+            fromName: "Alice",
+            toName: "Rudi Timmermans",
+            fromAddress: "2:292/200",
+            toAddress: "2:292/854.1",
+            subject: "Testing AfterShock",
+            date: t1,
+            dateString: "15 Nov 23  12:00:00",
+            body: "Echo body",
+            kludges: [],
+            msgId: "2:292/200 00000001",
+            replyId: nil
+        )
+        let echo2 = StoredMessage(
+            id: "echo-2",
+            areaTag: "AFTERSHOCK",
+            fromName: "Charlie",
+            toName: "Rudi Timmermans",
+            fromAddress: "2:292/300",
+            toAddress: "2:292/854.1",
+            subject: "Release feedback",
+            date: t2,
+            dateString: "15 Nov 23  12:01:40",
+            body: "Echo body 2",
+            kludges: [],
+            msgId: "2:292/300 00000002",
+            replyId: nil
+        )
+
+        // Single Netmail + Single Echomail produce two distinct deep-linkable notifications
+        let singlePayloads = MailNotificationManager.buildPayloads(
+            netmail: [net1],
+            echomail: [echo1],
+            badgeCount: 2
+        )
+        XCTAssertEqual(singlePayloads.count, 2)
+        XCTAssertEqual(singlePayloads[0].subtitle, "Bob (2:292/100)")
+        XCTAssertEqual(singlePayloads[0].body, "Welcome to FidoNet")
+        XCTAssertEqual(singlePayloads[0].badgeCount, 2)
+        XCTAssertEqual(
+            MailNotificationTarget(userInfo: singlePayloads[0].userInfo),
+            .netmail(messageId: "net-1")
+        )
+
+        XCTAssertEqual(singlePayloads[1].subtitle, "Alice (2:292/200)")
+        XCTAssertEqual(singlePayloads[1].body, "Testing AfterShock")
+        XCTAssertEqual(
+            MailNotificationTarget(userInfo: singlePayloads[1].userInfo),
+            .echomail(areaTag: "FIDOTEST", messageId: "echo-1")
+        )
+
+        // Multiple Echomails across multiple areas produce a summary targeting Echoes list
+        let multiAreaPayloads = MailNotificationManager.buildPayloads(
+            netmail: [],
+            echomail: [echo1, echo2],
+            badgeCount: 2
+        )
+        XCTAssertEqual(multiAreaPayloads.count, 1)
+        XCTAssertEqual(multiAreaPayloads[0].subtitle, "AFTERSHOCK, FIDOTEST")
+        XCTAssertEqual(multiAreaPayloads[0].body, "Charlie: Release feedback")
+        XCTAssertEqual(
+            MailNotificationTarget(userInfo: multiAreaPayloads[0].userInfo),
+            .echomail(areaTag: nil, messageId: nil)
+        )
+    }
+
+    func testPacketProcessorTriggersNotificationsOnlyForNewNonDuplicateMessages() throws {
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let settings = InstanceSettings()
+        settings.sysopName = "Rudi Timmermans"
+        settings.stationName = "AfterShock Point"
+        settings.location = "Belgium"
+        settings.ftnAddresses = [try FTNAddress(address: "2:292/854.1")]
+        settings.uplinkFtnAddress = try FTNAddress(address: "2:292/854")
+        settings.uplinkInetAddress = "boss.example.org"
+        settings.notifyNetmailEnabled = true
+        settings.notifyEchomailMode = "personal"
+
+        let orig = try FTNAddress(address: "2:292/100")
+        let dest = try FTNAddress(address: "2:292/854.1")
+        let now = Date(timeIntervalSince1970: 1_700_300_000)
+
+        let netmailPacked = FidoPackedMessage(
+            origAddress: orig,
+            destAddress: dest,
+            attributes: [.private],
+            cost: 0,
+            dateString: FidoPacket.formatFTS1Date(now),
+            date: now,
+            toName: "Rudi Timmermans",
+            fromName: "Alice",
+            subject: "Direct Netmail",
+            areaTag: nil,
+            body: "Hello via Netmail",
+            kludges: ["MSGID: 2:292/100 11110001"],
+            msgId: "2:292/100 11110001",
+            replyId: nil,
+            charset: .utf8
+        )
+        let personalEchoPacked = FidoPackedMessage(
+            origAddress: orig,
+            destAddress: dest,
+            attributes: [],
+            cost: 0,
+            dateString: FidoPacket.formatFTS1Date(now),
+            date: now,
+            toName: "Rudi Timmermans",
+            fromName: "Bob",
+            subject: "Echo Reply For You",
+            areaTag: "FIDOTEST",
+            body: "Hey Rudi!",
+            kludges: ["MSGID: 2:292/100 11110002"],
+            msgId: "2:292/100 11110002",
+            replyId: nil,
+            charset: .utf8
+        )
+        let generalEchoPacked = FidoPackedMessage(
+            origAddress: orig,
+            destAddress: dest,
+            attributes: [],
+            cost: 0,
+            dateString: FidoPacket.formatFTS1Date(now),
+            date: now,
+            toName: "All",
+            fromName: "Charlie",
+            subject: "General Echo Post",
+            areaTag: "FIDOTEST",
+            body: "Hello everyone",
+            kludges: ["MSGID: 2:292/100 11110003"],
+            msgId: "2:292/100 11110003",
+            replyId: nil,
+            charset: .utf8
+        )
+
+        let packet = FidoPacket(
+            header: FidoPacketHeader(origAddress: orig, destAddress: dest, date: now),
+            messages: [netmailPacked, personalEchoPacked, generalEchoPacked]
+        )
+        let packetData = packet.serialize(codepage: .utf8)
+
+        var receivedBatches: [[StoredMessage]] = []
+        let processor = PacketProcessor(storage: storage, logger: { _ in }) { messages, _ in
+            receivedBatches.append(messages)
+        }
+
+        // First toss: 3 messages inserted, handler fires once; filtering picks Netmail + personal Echomail only
+        _ = try storage.saveInboundFile(data: packetData, filename: "inbound1.pkt")
+        let firstSummary = processor.processInboundDirectory(settings: settings)
+        XCTAssertEqual(firstSummary.messagesTossed, 3)
+        XCTAssertEqual(firstSummary.tossedMessages.count, 3)
+        XCTAssertEqual(receivedBatches.count, 1)
+
+        let prefs = MailNotificationPreferences.resolve(settings: settings)
+        let filtered = MailNotificationManager.filterNotifiableMessages(receivedBatches[0], preferences: prefs)
+        XCTAssertEqual(filtered.netmail.map { $0.subject }, ["Direct Netmail"])
+        XCTAssertEqual(filtered.echomail.map { $0.subject }, ["Echo Reply For You"])
+
+        // Badge count in personal mode should be 2 (1 unread Netmail + 1 unread personal Echomail, ignoring "All")
+        XCTAssertEqual(MailNotificationManager.computeBadgeCount(storage: storage, preferences: prefs), 2)
+
+        // Marking the Netmail read drops the badge count to 1
+        let storedNetmail = storage.getMessages(inArea: MailStorage.netmailTag).first!
+        storage.markMessageRead(id: storedNetmail.id, inArea: MailStorage.netmailTag)
+        XCTAssertEqual(MailNotificationManager.computeBadgeCount(storage: storage, preferences: prefs), 1)
+
+        // Second toss of the exact same packet: all duplicates -> notification handler must NOT fire again
+        _ = try storage.saveInboundFile(data: packetData, filename: "inbound2.pkt")
+        let secondSummary = processor.processInboundDirectory(settings: settings)
+        XCTAssertEqual(secondSummary.messagesTossed, 0)
+        XCTAssertTrue(secondSummary.tossedMessages.isEmpty)
+        XCTAssertEqual(receivedBatches.count, 1)
+    }
+
+    func testNotificationSettingsPersistenceAndDefaults() throws {
+        let suiteName = "AftershockNotifySettingsTest_\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // Defaults must enable Netmail and personal Echomail notifications out of the box
+        let initialRaw = SettingsHelper.loadRawSettings(from: defaults)
+        XCTAssertTrue(initialRaw.notifyNetmailEnabled)
+        XCTAssertEqual(initialRaw.notifyEchomailMode, "personal")
+
+        // Immediate persistence updates UserDefaults cleanly
+        SettingsHelper.persistNotificationPreferences(
+            notifyNetmail: false,
+            notifyEchomailMode: "all",
+            to: defaults
+        )
+        let updatedRaw = SettingsHelper.loadRawSettings(from: defaults)
+        XCTAssertFalse(updatedRaw.notifyNetmailEnabled)
+        XCTAssertEqual(updatedRaw.notifyEchomailMode, "all")
+
+        // Invalid echomail mode falls back to "personal"
+        SettingsHelper.persistNotificationPreferences(
+            notifyNetmail: true,
+            notifyEchomailMode: "invalid_value",
+            to: defaults
+        )
+        let fallbackRaw = SettingsHelper.loadRawSettings(from: defaults)
+        XCTAssertTrue(fallbackRaw.notifyNetmailEnabled)
+        XCTAssertEqual(fallbackRaw.notifyEchomailMode, "personal")
+    }
 }
+

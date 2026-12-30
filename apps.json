@@ -238,6 +238,15 @@
   ],
   "news": [
     {
+      "title": "AfterShock iOS 2.0 Released",
+      "identifier": "aftershock-ios-2.0",
+      "caption": "Adds local iOS notifications and app icon badges whenever new Netmail or Echomail addressed to you arrives, with tap-to-open navigation, reliable background poll settings loading, and a new Notifications section in Settings.",
+      "date": "2026-12-30T09:35:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
+    {
       "title": "AfterShock iOS 1.9 Released",
       "identifier": "aftershock-ios-1.9",
       "caption": "Places the Duplicates folder at the very bottom of the Echoes list so regular echo areas always appear first.",

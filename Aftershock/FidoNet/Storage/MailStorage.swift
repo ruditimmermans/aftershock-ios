@@ -480,6 +480,24 @@ public class MailStorage {
         }
     }
 
+    /// Counts unread inbound messages across non-system echo areas that satisfy `predicate`.
+    /// Only inspects areas with `unreadCount > 0` to avoid unnecessary disk reads.
+    public func unreadEchoMessageCount(matching predicate: (StoredMessage) -> Bool) -> Int {
+        return accessQueue.sync {
+            let areas = loadAreasLocked()
+            var count = 0
+            for area in areas where !area.isSystemFolder && area.unreadCount > 0 {
+                let messages = loadMessagesLocked(forArea: area.tag)
+                for msg in messages where !msg.isRead && !msg.isOutbound {
+                    if predicate(msg) {
+                        count += 1
+                    }
+                }
+            }
+            return count
+        }
+    }
+
     public func getMessages(inArea tag: String) -> [StoredMessage] {
         let normalized = tag.uppercased()
         return accessQueue.sync {
@@ -514,9 +532,17 @@ public class MailStorage {
     /// Returns the number of newly inserted (non-duplicate) messages.
     @discardableResult
     public func addMessages(_ newMessages: [StoredMessage], maxMessagesPerArea: Int = SettingsHelper.DEFAULT_MAX_MESSAGES) -> Int {
-        guard !newMessages.isEmpty else { return 0 }
+        return addMessagesReturningInserted(newMessages, maxMessagesPerArea: maxMessagesPerArea).count
+    }
 
-        var insertedTotal = 0
+    /// Inserts messages into an area with deduplication and max-messages pruning.
+    /// Duplicate echo-mails are moved into the dedicated `DUPLICATES` folder.
+    /// Returns the newly inserted (non-duplicate) messages that were kept in storage.
+    @discardableResult
+    public func addMessagesReturningInserted(_ newMessages: [StoredMessage], maxMessagesPerArea: Int = SettingsHelper.DEFAULT_MAX_MESSAGES) -> [StoredMessage] {
+        guard !newMessages.isEmpty else { return [] }
+
+        var insertedMessages = [StoredMessage]()
         var movedDuplicatesCount = 0
         var singleChangedArea: String?
         accessQueue.sync {
@@ -535,14 +561,14 @@ public class MailStorage {
                     && areaTag != MailStorage.sentNetmailTag
                     && !isDuplicatesArea)
 
-                var addedInArea = 0
+                var addedInArea = [StoredMessage]()
                 if isDuplicatesArea {
                     var seenIds = Set(existing.map { $0.id })
                     for msg in incoming {
                         if !seenIds.contains(msg.id) {
                             seenIds.insert(msg.id)
                             existing.append(msg)
-                            addedInArea += 1
+                            addedInArea.append(msg)
                         }
                     }
                 } else {
@@ -552,7 +578,7 @@ public class MailStorage {
                         if !seenKeys.contains(key) {
                             seenKeys.insert(key)
                             existing.append(msg)
-                            addedInArea += 1
+                            addedInArea.append(msg)
                         } else if isEchoArea {
                             let duplicateCopy = StoredMessage(
                                 id: UUID().uuidString,
@@ -579,15 +605,17 @@ public class MailStorage {
                     }
                 }
 
-                if addedInArea > 0 {
+                if !addedInArea.isEmpty {
                     existing = sortMessagesNewestFirst(existing)
                     if maxMessagesPerArea > 0 && existing.count > maxMessagesPerArea {
                         existing = Array(existing.prefix(maxMessagesPerArea))
+                        let keptIds = Set(existing.map { $0.id })
+                        addedInArea = addedInArea.filter { keptIds.contains($0.id) }
                     }
                     cachedMessagesByArea[areaTag] = existing
                     deletedAreas.remove(areaTag)
                     dirtyAreas.insert(areaTag)
-                    insertedTotal += addedInArea
+                    insertedMessages.append(contentsOf: addedInArea)
                 }
 
                 updateAreaMetadata(&areas, tag: areaTag, messages: existing)
@@ -613,8 +641,8 @@ public class MailStorage {
 
         flushPendingWrites()
 
-        if insertedTotal > 0 || movedDuplicatesCount > 0 {
-            if insertedTotal == 0 && movedDuplicatesCount > 0 {
+        if !insertedMessages.isEmpty || movedDuplicatesCount > 0 {
+            if insertedMessages.isEmpty && movedDuplicatesCount > 0 {
                 postUpdateNotification(areaTag: MailStorage.duplicateEchomailTag)
             } else if movedDuplicatesCount > 0 {
                 postUpdateNotification(areaTag: nil)
@@ -622,7 +650,7 @@ public class MailStorage {
                 postUpdateNotification(areaTag: singleChangedArea)
             }
         }
-        return insertedTotal
+        return insertedMessages
     }
 
     public func markMessageRead(id: String, inArea tag: String) {

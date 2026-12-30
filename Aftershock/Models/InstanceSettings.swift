@@ -43,6 +43,8 @@ public class InstanceSettings {
     public var nodelistEnabled = SettingsHelper.DEFAULT_NODELIST_ENABLED
     public var nodelistUpdateFrequency = SettingsHelper.DEFAULT_NODELIST_UPDATE_FREQUENCY
     public var nodelistURL = SettingsHelper.DEFAULT_NODELIST_URL
+    public var notifyNetmailEnabled = SettingsHelper.DEFAULT_NOTIFY_NETMAIL_ENABLED
+    public var notifyEchomailMode = SettingsHelper.DEFAULT_NOTIFY_ECHOMAIL_MODE
 
     public init() {
     }
@@ -82,6 +84,8 @@ public class InstanceSettings {
         nodelistEnabled = otherSettings.nodelistEnabled
         nodelistUpdateFrequency = otherSettings.nodelistUpdateFrequency
         nodelistURL = otherSettings.nodelistURL
+        notifyNetmailEnabled = otherSettings.notifyNetmailEnabled
+        notifyEchomailMode = otherSettings.notifyEchomailMode
     }
 
     public var primaryAddress: FTNAddress? {

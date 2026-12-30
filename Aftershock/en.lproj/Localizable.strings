@@ -280,3 +280,24 @@
 "Server returned HTTP status %d while downloading the nodelist." = "Server returned HTTP status %d while downloading the nodelist.";
 "Downloaded nodelist file was empty." = "Downloaded nodelist file was empty.";
 "Could not parse any FidoNet nodes from the downloaded file." = "Could not parse any FidoNet nodes from the downloaded file.";
+
+/* Notifications */
+"Notifications" = "Notifications";
+"Notify on Netmail" = "Notify on Netmail";
+"Notify on Echomail" = "Notify on Echomail";
+"Addressed to Me" = "Addressed to Me";
+"All Messages" = "All Messages";
+"Off" = "Off";
+"iOS Notification Permission" = "iOS Notification Permission";
+"Allowed" = "Allowed";
+"Disabled" = "Disabled";
+"Not Requested" = "Not Requested";
+"Receive notifications when new Netmail or Echomail arrives. \"Addressed to Me\" notifies you for Echomail addressed to your configured Sysop Name. Enable Scheduled Auto-Poll above to check for mail automatically in the background." = "Receive notifications when new Netmail or Echomail arrives. \"Addressed to Me\" notifies you for Echomail addressed to your configured Sysop Name. Enable Scheduled Auto-Poll above to check for mail automatically in the background.";
+"New Netmail" = "New Netmail";
+"%d New Netmails" = "%d New Netmails";
+"New Echomail in %@" = "New Echomail in %@";
+"%d New Echomails in %@" = "%d New Echomails in %@";
+"%d New Echomails" = "%d New Echomails";
+"Latest: %@ — and %d more" = "Latest: %@ — and %d more";
+"%@: %@" = "%@: %@";
+

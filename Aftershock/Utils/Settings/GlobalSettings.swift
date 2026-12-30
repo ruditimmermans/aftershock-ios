@@ -108,6 +108,31 @@ public class GlobalSettings {
         }
     }
 
+    public var currentNotifyNetmailEnabled: Bool {
+        return accessQueue.sync {
+            if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {
+                return current.notifyNetmailEnabled
+            }
+            return SettingsHelper.readBoolValue(
+                from: .standard,
+                forKey: SettingsHelper.Keys.notifyNetmailEnabled,
+                defaultValue: SettingsHelper.DEFAULT_NOTIFY_NETMAIL_ENABLED
+            )
+        }
+    }
+
+    public var currentNotifyEchomailMode: String {
+        return accessQueue.sync {
+            if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {
+                return current.notifyEchomailMode
+            }
+            let raw = (UserDefaults.standard.string(forKey: SettingsHelper.Keys.notifyEchomailMode) ?? SettingsHelper.DEFAULT_NOTIFY_ECHOMAIL_MODE)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
+            return SettingsHelper.normalizedNotifyEchomailMode(raw)
+        }
+    }
+
     public func invalidate() {
         accessQueue.sync {
             defaultsSettingTimestamp += 1

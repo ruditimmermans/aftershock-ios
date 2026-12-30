@@ -33,6 +33,8 @@ public class SettingsHelper {
     public static let DEFAULT_NODELIST_ENABLED = false
     public static let DEFAULT_NODELIST_UPDATE_FREQUENCY = "weekly"
     public static let DEFAULT_NODELIST_URL = "https://nodelist.fidonet.cc/nodelists"
+    public static let DEFAULT_NOTIFY_NETMAIL_ENABLED = true
+    public static let DEFAULT_NOTIFY_ECHOMAIL_MODE = "personal"
 
     public static let SUPPORTED_APPEARANCE_MODES: [(value: String, title: String)] = [
         ("system", "System Default"),
@@ -45,6 +47,20 @@ public class SettingsHelper {
         ("weekly", "Weekly"),
         ("manual", "Manual")
     ]
+
+    public static let SUPPORTED_NOTIFY_ECHOMAIL_MODES: [(value: String, title: String)] = [
+        ("personal", "Addressed to Me"),
+        ("all", "All Messages"),
+        ("off", "Off")
+    ]
+
+    public static func normalizedNotifyEchomailMode(_ raw: String) -> String {
+        let lowered = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lowered == "personal" || lowered == "all" || lowered == "off" {
+            return lowered
+        }
+        return DEFAULT_NOTIFY_ECHOMAIL_MODE
+    }
 
     public static let SUPPORTED_CODEPAGES: [(value: String, title: String)] = [
         ("auto", "Device settings"),
@@ -115,6 +131,8 @@ public class SettingsHelper {
         static let nodelistEnabled = "nodelistEnabled"
         static let nodelistUpdateFrequency = "nodelistUpdateFrequency"
         static let nodelistURL = "nodelistURL"
+        static let notifyNetmailEnabled = "notifyNetmailEnabled"
+        static let notifyEchomailMode = "notifyEchomailMode"
     }
 
     /// Unvalidated editable settings model for binding with UI forms.
@@ -148,6 +166,8 @@ public class SettingsHelper {
         var nodelistEnabled: Bool
         var nodelistUpdateFrequency: String
         var nodelistURL: String
+        var notifyNetmailEnabled: Bool
+        var notifyEchomailMode: String
 
         public static func defaults() -> RawSettings {
             return RawSettings(
@@ -179,7 +199,9 @@ public class SettingsHelper {
                 maxMsgNumber: String(DEFAULT_MAX_MESSAGES),
                 nodelistEnabled: DEFAULT_NODELIST_ENABLED,
                 nodelistUpdateFrequency: DEFAULT_NODELIST_UPDATE_FREQUENCY,
-                nodelistURL: DEFAULT_NODELIST_URL
+                nodelistURL: DEFAULT_NODELIST_URL,
+                notifyNetmailEnabled: DEFAULT_NOTIFY_NETMAIL_ENABLED,
+                notifyEchomailMode: DEFAULT_NOTIFY_ECHOMAIL_MODE
             )
         }
     }
@@ -254,6 +276,9 @@ public class SettingsHelper {
             : DEFAULT_NODELIST_UPDATE_FREQUENCY
         let nodelistURLRaw = (defaults.string(forKey: Keys.nodelistURL) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let nodelistURLStr = nodelistURLRaw.isEmpty ? DEFAULT_NODELIST_URL : nodelistURLRaw
+        let notifyEchomailModeStr = normalizedNotifyEchomailMode(
+            defaults.string(forKey: Keys.notifyEchomailMode) ?? DEFAULT_NOTIFY_ECHOMAIL_MODE
+        )
 
         return RawSettings(
             sysopName: defaults.string(forKey: Keys.sysopName) ?? "",
@@ -284,7 +309,9 @@ public class SettingsHelper {
             maxMsgNumber: maxMsgStr,
             nodelistEnabled: readBool(from: defaults, forKey: Keys.nodelistEnabled, defaultValue: DEFAULT_NODELIST_ENABLED),
             nodelistUpdateFrequency: nodelistFreq,
-            nodelistURL: nodelistURLStr
+            nodelistURL: nodelistURLStr,
+            notifyNetmailEnabled: readBool(from: defaults, forKey: Keys.notifyNetmailEnabled, defaultValue: DEFAULT_NOTIFY_NETMAIL_ENABLED),
+            notifyEchomailMode: notifyEchomailModeStr
         )
     }
 
@@ -446,6 +473,9 @@ public class SettingsHelper {
             throw SettingsError.badNodelistURL
         }
 
+        settings.notifyNetmailEnabled = raw.notifyNetmailEnabled
+        settings.notifyEchomailMode = normalizedNotifyEchomailMode(raw.notifyEchomailMode)
+
         return settings
     }
 
@@ -525,6 +555,30 @@ public class SettingsHelper {
         }
     }
 
+    /// Persists notification preferences immediately so toggling Netmail/Echomail alerts takes effect right away,
+    /// even if FidoNet node settings are not yet completely configured.
+    public static func persistNotificationPreferences(
+        notifyNetmail: Bool,
+        notifyEchomailMode: String,
+        to defaults: UserDefaults = .standard
+    ) {
+        let finalMode = normalizedNotifyEchomailMode(notifyEchomailMode)
+        defaults.set(notifyNetmail, forKey: Keys.notifyNetmailEnabled)
+        defaults.set(finalMode, forKey: Keys.notifyEchomailMode)
+
+        if defaults === UserDefaults.standard {
+            if let current = GlobalSettings.instance.settings {
+                current.notifyNetmailEnabled = notifyNetmail
+                current.notifyEchomailMode = finalMode
+                GlobalSettings.instance.settings = current
+            } else {
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: GlobalSettings.settingsChangedNotification, object: nil)
+                }
+            }
+        }
+    }
+
     /// Persists raw values directly to UserDefaults (compatible with Settings.bundle keys).
     public static func persistRaw(_ raw: RawSettings, to defaults: UserDefaults = .standard) {
         defaults.set(raw.sysopName.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Keys.sysopName)
@@ -577,6 +631,8 @@ public class SettingsHelper {
         )
         let nodelistURL = raw.nodelistURL.trimmingCharacters(in: .whitespacesAndNewlines)
         defaults.set(nodelistURL.isEmpty ? DEFAULT_NODELIST_URL : nodelistURL, forKey: Keys.nodelistURL)
+        defaults.set(raw.notifyNetmailEnabled, forKey: Keys.notifyNetmailEnabled)
+        defaults.set(normalizedNotifyEchomailMode(raw.notifyEchomailMode), forKey: Keys.notifyEchomailMode)
     }
 
     public static func retrieveSettings() throws {

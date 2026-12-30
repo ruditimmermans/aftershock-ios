@@ -16,21 +16,25 @@ public struct PacketProcessingSummary {
     public var nonPacketFilesSaved: Int = 0
     public var badPackets: Int = 0
     public var areasTouched: Set<String> = []
+    public var tossedMessages: [StoredMessage] = []
 }
 
 public class PacketProcessor {
 
     private let storage: MailStorage
     private let logger: (String) -> Void
+    private let notificationHandler: (([StoredMessage], InstanceSettings?) -> Void)?
     private static let msgIdCounterKey = "AftershockLastMsgIdSerial"
     private static let serialQueue = DispatchQueue(label: "com.asvcorp.Aftershock.MsgIdSerial")
 
     public init(
         storage: MailStorage = .shared,
-        logger: @escaping (String) -> Void = { Logger.instance.log(message: $0) }
+        logger: @escaping (String) -> Void = { Logger.instance.log(message: $0) },
+        notificationHandler: (([StoredMessage], InstanceSettings?) -> Void)? = nil
     ) {
         self.storage = storage
         self.logger = logger
+        self.notificationHandler = notificationHandler
     }
 
     // MARK: - Inbound Tossing
@@ -88,6 +92,19 @@ public class PacketProcessor {
         }
 
         logger("Tosser done: \(summary.packetsProcessed) pkt(s), \(summary.messagesTossed) msg(s) tossed, \(summary.duplicatesSkipped) dupe(s), \(summary.badPackets) bad")
+
+        if !summary.tossedMessages.isEmpty {
+            if let handler = notificationHandler {
+                handler(summary.tossedMessages, settings)
+            } else if storage === MailStorage.shared {
+                MailNotificationManager.shared.notifyNewMessagesAndWait(
+                    summary.tossedMessages,
+                    settings: settings,
+                    storage: storage
+                )
+            }
+        }
+
         return summary
     }
 
@@ -208,9 +225,10 @@ public class PacketProcessor {
                 toStore.append(stored)
             }
 
-            let inserted = storage.addMessages(toStore, maxMessagesPerArea: maxMessages)
-            summary.messagesTossed += inserted
-            summary.duplicatesSkipped += max(0, toStore.count - inserted)
+            let inserted = storage.addMessagesReturningInserted(toStore, maxMessagesPerArea: maxMessages)
+            summary.tossedMessages.append(contentsOf: inserted)
+            summary.messagesTossed += inserted.count
+            summary.duplicatesSkipped += max(0, toStore.count - inserted.count)
             return true
         } catch {
             logger("Tosser: invalid packet \(sourceName): \(error.localizedDescription)")
@@ -282,7 +300,7 @@ public class PacketProcessor {
     /// Formats the FidoNet tearline (`--- ...`) from settings (falling back to AfterShock/iOS version).
     public static func formattedTearline(
         tearlineSetting: String?,
-        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.9"
+        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0"
     ) -> String {
         let trimmed = (tearlineSetting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -345,7 +363,7 @@ public class PacketProcessor {
         let serialHex = PacketProcessor.nextMsgIdSerialHex()
         let msgId = "\(origAddress.string4D) \(serialHex)"
 
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.9"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0"
         let pidKludge = "PID: AfterShock/iOS \(version)"
         let tzutcKludge = "TZUTC: \(FidoPacket.formatTZUTC())"
 
