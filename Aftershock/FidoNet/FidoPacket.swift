@@ -282,9 +282,19 @@ public struct FidoPacket {
                 throw FidoPacketError.truncatedMessage(offset: offset)
             }
 
-            // Detect charset from raw kludges before decoding strings
+            // Detect charset from raw kludges before decoding strings; if no CHRS kludge is
+            // present, auto-detect strictly valid UTF-8 so untagged UTF-8 messages (e.g. €99)
+            // are not mangled into CP437 mojibake.
             let detectedCharset = detectCharset(inRawBody: bodyBytes)
-            let effectiveCodepage = detectedCharset ?? defaultCodepage
+            let inferredCharset: FidoCodepage?
+            if let detected = detectedCharset {
+                inferredCharset = detected
+            } else if FidoCodepage.looksLikeUTF8([toBytes, fromBytes, subjBytes, bodyBytes]) {
+                inferredCharset = .utf8
+            } else {
+                inferredCharset = nil
+            }
+            let effectiveCodepage = inferredCharset ?? defaultCodepage
 
             let toName = effectiveCodepage.decode(toBytes).trimmingCharacters(in: .whitespacesAndNewlines)
             let fromName = effectiveCodepage.decode(fromBytes).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -323,7 +333,7 @@ public struct FidoPacket {
                 kludges: parsedBody.kludges,
                 msgId: parsedBody.msgId,
                 replyId: parsedBody.replyId,
-                charset: detectedCharset,
+                charset: inferredCharset,
                 originLine: parsedBody.originLine,
                 tearline: parsedBody.tearline
             )
@@ -667,7 +677,7 @@ public struct FidoPacket {
     }
 
     private static func detectCharset(inRawBody bodyBytes: Data) -> FidoCodepage? {
-        // Scan kludge lines starting with SOH (0x01) for CHRS: or CHARSET:,
+        // Scan kludge lines starting with SOH (0x01) for CHRS:, CHARSET:, or CODEPAGE:,
         // tolerating CR, LF, and CRLF line endings produced by diverse FidoNet tossers.
         var lineStart = bodyBytes.startIndex
         while lineStart < bodyBytes.endIndex {
@@ -681,12 +691,16 @@ public struct FidoPacket {
                 let kludgeStart = bodyBytes.index(after: lineStart)
                 let kludgeSlice = bodyBytes[kludgeStart..<lineEnd]
                 if let kludgeLine = String(data: Data(kludgeSlice), encoding: .isoLatin1) {
-                    let upper = kludgeLine.uppercased()
+                    let trimmed = kludgeLine.trimmingCharacters(in: .whitespaces)
+                    let upper = trimmed.uppercased()
                     if upper.hasPrefix("CHRS:") {
-                        let val = String(kludgeLine.dropFirst(5))
+                        let val = String(trimmed.dropFirst(5))
                         if let cp = FidoCodepage.fromCHRS(val) { return cp }
                     } else if upper.hasPrefix("CHARSET:") {
-                        let val = String(kludgeLine.dropFirst(8))
+                        let val = String(trimmed.dropFirst(8))
+                        if let cp = FidoCodepage.fromCHRS(val) { return cp }
+                    } else if upper.hasPrefix("CODEPAGE:") {
+                        let val = String(trimmed.dropFirst(9))
                         if let cp = FidoCodepage.fromCHRS(val) { return cp }
                     }
                 }

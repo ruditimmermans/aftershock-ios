@@ -251,8 +251,11 @@
 			<array>
 				<string>Device settings</string>
 				<string>CP437 (Western Europe and USA)</string>
-				<string>CP866 (Cyrillic)</string>
+				<string>CP858 (Western Europe with €)</string>
 				<string>CP850 (Multilingual Latin-1)</string>
+				<string>CP1252 (Windows Western Europe)</string>
+				<string>LATIN-9 (ISO-8859-15 with €)</string>
+				<string>CP866 (Cyrillic)</string>
 				<string>CP1251 (Windows Cyrillic)</string>
 				<string>UTF-8 (Unicode)</string>
 			</array>
@@ -260,8 +263,11 @@
 			<array>
 				<string>auto</string>
 				<string>CP437</string>
-				<string>CP866</string>
+				<string>CP858</string>
 				<string>CP850</string>
+				<string>CP1252</string>
+				<string>LATIN-9</string>
+				<string>CP866</string>
 				<string>CP1251</string>
 				<string>UTF-8</string>
 			</array>

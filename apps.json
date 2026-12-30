@@ -15,7 +15,7 @@
       "bundleIdentifier": "com.asvcorp.Aftershock",
       "developerName": "Rudi Timmermans",
       "subtitle": "FidoNet Binkp Mailer & Message Reader",
-      "localizedDescription": "AfterShock for iOS is a native FidoNet point mailer and message reader.\n\n• Poll your FidoNet boss via Binkp (binkd) with CRAM-MD5 & plain-text authentication\n• Process FTS-0001 / FSC-0039 Type 2+ .PKT packets and ZIP ARCmail bundles (.mo0–.su9)\n• Read & write Netmail and Echomail with quote highlighting, kludges, and codepages (CP437, CP866, CP850, CP1251, UTF-8)\n• Local FidoNet Address Book for nodes and points, selectable directly in the message editor\n• Automatic scheduled polling at configurable daily times\n• In-app Settings for your node number, boss node number, and all preferences\n• Fully translated into Dutch (Nederlands) and English",
+      "localizedDescription": "AfterShock for iOS is a native FidoNet point mailer and message reader.\n\n• Poll your FidoNet boss via Binkp (binkd) with CRAM-MD5 & plain-text authentication\n• Process FTS-0001 / FSC-0039 Type 2+ .PKT packets and ZIP ARCmail bundles (.mo0–.su9)\n• Read & write Netmail and Echomail with quote highlighting, kludges, and codepages (CP437, CP858, CP850, CP1252, LATIN-9, CP866, CP1251, UTF-8)\n• Local FidoNet Address Book for nodes and points, selectable directly in the message editor\n• Automatic scheduled polling at configurable daily times\n• In-app Settings for your node number, boss node number, and all preferences\n• Fully translated into Dutch (Nederlands) and English",
       "iconURL": "https://raw.githubusercontent.com/ruditimmermans/aftershock-ios/master/Aftershock/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "tintColor": "15337F",
       "category": "utilities",
@@ -277,6 +277,15 @@
     }
   ],
   "news": [
+    {
+      "title": "AfterShock iOS 2.0.1 Released",
+      "identifier": "aftershock-ios-2.0.1",
+      "caption": "Adds native Euro (€) symbol support with CP858, CP1252, and LATIN-9 (ISO-8859-15) codepages in Settings, resilient UTF-8 decoding with per-byte CP437 fallback, and automatic UTF-8 detection for untagged inbound messages so €99 no longer appears as Cé¼99/Γé¼99.",
+      "date": "2026-12-30T16:00:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
     {
       "title": "AfterShock iOS 2.1 Released",
       "identifier": "aftershock-ios-2.1",

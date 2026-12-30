@@ -115,8 +115,121 @@ class BinkpAndPacketTests: XCTestCase {
         XCTAssertEqual(FidoCodepage.fromCHRS("CP866 2"), .cp866)
         XCTAssertEqual(FidoCodepage.fromCHRS("IBMPC 2"), .cp866)
         XCTAssertEqual(FidoCodepage.fromCHRS("CP437 2"), .cp437)
+        XCTAssertEqual(FidoCodepage.fromCHRS("CP858 2"), .cp858)
+        XCTAssertEqual(FidoCodepage.fromCHRS("IBM858 2"), .cp858)
+        XCTAssertEqual(FidoCodepage.fromCHRS("CP1252 2"), .cp1252)
+        XCTAssertEqual(FidoCodepage.fromCHRS("WINDOWS-1252 2"), .cp1252)
         XCTAssertEqual(FidoCodepage.fromCHRS("UTF-8 4"), .utf8)
+        XCTAssertEqual(FidoCodepage.fromCHRS("UTF_8 4"), .utf8)
         XCTAssertEqual(FidoCodepage.fromCHRS("LATIN-1 2"), .latin1)
+        XCTAssertEqual(FidoCodepage.fromCHRS("LATIN-9 2"), .latin9)
+        XCTAssertEqual(FidoCodepage.fromCHRS("ISO-8859-15 2"), .latin9)
+    }
+
+    func testEuroSymbolSupportAcrossCodepagesAndPackets() throws {
+        // Native single-byte and UTF-8 Euro encoding & decoding
+        let cp858Bytes = FidoCodepage.cp858.encode("\u{20AC}99")
+        XCTAssertEqual(cp858Bytes, Data([0xD5, 0x39, 0x39]))
+        XCTAssertEqual(FidoCodepage.cp858.decode(cp858Bytes), "\u{20AC}99")
+
+        let cp1252Bytes = FidoCodepage.cp1252.encode("\u{20AC}99")
+        XCTAssertEqual(cp1252Bytes, Data([0x80, 0x39, 0x39]))
+        XCTAssertEqual(FidoCodepage.cp1252.decode(cp1252Bytes), "\u{20AC}99")
+
+        let latin9Bytes = FidoCodepage.latin9.encode("\u{20AC}99")
+        XCTAssertEqual(latin9Bytes, Data([0xA4, 0x39, 0x39]))
+        XCTAssertEqual(FidoCodepage.latin9.decode(latin9Bytes), "\u{20AC}99")
+
+        let utf8Bytes = FidoCodepage.utf8.encode("\u{20AC}99")
+        XCTAssertEqual(utf8Bytes, Data([0xE2, 0x82, 0xAC, 0x39, 0x39]))
+        XCTAssertEqual(FidoCodepage.utf8.decode(utf8Bytes), "\u{20AC}99")
+
+        // Inbound LATIN-1 with Windows-1252 byte 0x80 decodes € cleanly (WHATWG standard),
+        // while outbound LATIN-1 / CP437 / CP850 fall back to ASCII "EUR".
+        XCTAssertEqual(FidoCodepage.latin1.decode(Data([0x80, 0x39, 0x39])), "\u{20AC}99")
+        XCTAssertEqual(FidoCodepage.cp437.decode(FidoCodepage.cp437.encode("\u{20AC}99")), "EUR99")
+        XCTAssertEqual(FidoCodepage.cp850.decode(FidoCodepage.cp850.encode("\u{20AC}99")), "EUR99")
+        XCTAssertEqual(FidoCodepage.latin1.decode(FidoCodepage.latin1.encode("\u{20AC}99")), "EUR99")
+
+        // Resilient UTF-8 decoding: a stray CP437 byte or soft-CR (0x8D) inside a UTF-8 message
+        // must NOT cause the entire message to fall back to CP437 (which mangles €99 into Γé¼99).
+        var mixedUTF8 = Data("Price: ".utf8)
+        mixedUTF8.append(contentsOf: [0xE2, 0x82, 0xAC, 0x39, 0x39]) // UTF-8 "€99"
+        mixedUTF8.append(contentsOf: [0x20, 0x8D, 0x63, 0x61, 0x66, 0x82]) // soft-CR + CP437 "café"
+        XCTAssertEqual(FidoCodepage.utf8.decode(mixedUTF8), "Price: \u{20AC}99 café")
+
+        // Outbound Echomail packing round-trip across Euro-capable and fallback codepages
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let processor = PacketProcessor(storage: storage, logger: { _ in })
+
+        let expectedByCodepage: [(setting: String, expectedCharset: FidoCodepage, expectedText: String)] = [
+            ("UTF-8", .utf8, "\u{20AC}99"),
+            ("CP858", .cp858, "\u{20AC}99"),
+            ("CP1252", .cp1252, "\u{20AC}99"),
+            ("LATIN-9", .latin9, "\u{20AC}99"),
+            ("CP437", .cp437, "EUR99"),
+            ("CP850", .cp850, "EUR99")
+        ]
+
+        for entry in expectedByCodepage {
+            let settings = InstanceSettings()
+            settings.sysopName = "Rudi Timmermans"
+            settings.stationName = "AfterShock Point"
+            settings.location = "Belgium"
+            settings.ftnAddresses = [try FTNAddress(address: "2:292/854.1")]
+            settings.uplinkFtnAddress = try FTNAddress(address: "2:292/854")
+            settings.uplinkInetAddress = "boss.example.org"
+            settings.uplinkInetPort = 24554
+            settings.codepage = entry.setting
+
+            let packed = try processor.composeAndPackMessage(
+                areaTag: "FIDOTEST",
+                toName: "All",
+                destAddress: nil,
+                subject: "Price \u{20AC}99",
+                body: "Special offer: \u{20AC}99 in Belgi\u{00EB}!",
+                settings: settings
+            )
+
+            let rawPkt = try Data(contentsOf: packed.packetURL)
+            let parsed = try FidoPacket.parse(data: rawPkt, defaultCodepage: .cp437)
+            XCTAssertEqual(parsed.messages.count, 1)
+            XCTAssertEqual(parsed.messages[0].charset, entry.expectedCharset)
+            XCTAssertEqual(parsed.messages[0].subject, "Price \(entry.expectedText)")
+            XCTAssertTrue(parsed.messages[0].body.contains("Special offer: \(entry.expectedText) in Belgi\u{00EB}!"))
+        }
+
+        // Untagged inbound UTF-8 echomail (no CHRS kludge) containing €99 must auto-detect UTF-8
+        let orig = try FTNAddress(address: "2:292/854")
+        let dest = try FTNAddress(address: "2:292/854.1")
+        let utf8Msg = FidoPackedMessage(
+            origAddress: orig,
+            destAddress: dest,
+            toName: "All",
+            fromName: "Remote Sysop",
+            subject: "Offer \u{20AC}99",
+            areaTag: "FIDOTEST",
+            body: "Only \u{20AC}99 today!",
+            msgId: "2:292/854 1234abcd",
+            charset: .utf8
+        )
+        let taggedPkt = FidoPacket(header: FidoPacketHeader(origAddress: orig, destAddress: dest), messages: [utf8Msg]).serialize(codepage: .utf8)
+        let chrsTag = Data("\u{01}CHRS: UTF-8 4\r".utf8)
+        let chrsRange = try XCTUnwrap(taggedPkt.range(of: chrsTag))
+        var untaggedPkt = Data()
+        untaggedPkt.append(taggedPkt[..<chrsRange.lowerBound])
+        untaggedPkt.append(taggedPkt[chrsRange.upperBound...])
+
+        let parsedUntagged = try FidoPacket.parse(data: untaggedPkt, defaultCodepage: .cp437)
+        XCTAssertEqual(parsedUntagged.messages.first?.charset, .utf8)
+        XCTAssertEqual(parsedUntagged.messages.first?.subject, "Offer \u{20AC}99")
+        XCTAssertTrue(parsedUntagged.messages.first?.body.contains("Only \u{20AC}99 today!") == true)
+
+        // Verify untagged CP437 and CP866 bytes are NOT falsely classified as UTF-8
+        XCTAssertFalse(FidoCodepage.looksLikeUTF8([FidoCodepage.cp437.encode("België café")]))
+        XCTAssertFalse(FidoCodepage.looksLikeUTF8([FidoCodepage.cp866.encode("Привет, мир!")]))
+        XCTAssertFalse(FidoCodepage.looksLikeUTF8([FidoCodepage.cp866.encode("раб")]))
+        XCTAssertTrue(FidoCodepage.looksLikeUTF8([Data("\u{20AC}99".utf8)]))
     }
 
     func testTypographicNormalizationCodepageFallbacksAndCRLFDetection() throws {
