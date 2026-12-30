@@ -35,14 +35,3 @@ This repository includes [`.github/workflows/build-ipa.yml`](.github/workflows/b
    - **Run tests**: `true` (default) to run XCTest unit tests on iOS Simulator in parallel with the IPA build before releasing.
    - **Runner**: `macos-26-intel` (default, avoids GitHub Actions `arm64` runner queue delays), or optionally `macos-15-intel`, `macos-26`, `macos-15`, or `macos-latest`. You can also set a `MACOS_RUNNER` Actions repository variable to override the default runner for `push`/`pull_request` runs without committing a workflow change.
 3. When the workflow completes, the `.ipa` is automatically published as a new entry in the repository's **Releases** section (and also available in the workflow run's **Artifacts**; `Release` builds on `master`/`main` or `v*` tags also update `apps.json` — including `versions`, `releaseChannels`, and release `news` — for BariStore automatically).
-
-### Optional Secrets for Signed IPA Builds (`signing_mode: signed`)
-
-Configure these under **Settings → Secrets and variables → Actions**:
-
-| Secret | Description |
-|--------|-------------|
-| `IOS_CERTIFICATE_BASE64` | Base64-encoded `.p12` Apple signing certificate (`base64 -i cert.p12 \| pbcopy`) |
-| `IOS_CERTIFICATE_PASSWORD` | Password used to export the `.p12` certificate |
-| `IOS_PROVISIONING_PROFILE_BASE64` | Base64-encoded `.mobileprovision` provisioning profile |
-| `IOS_EXPORT_METHOD` *(optional)* | Export method: `ad-hoc` (default), `development`, or `app-store` |
