@@ -198,6 +198,15 @@
   ],
   "news": [
     {
+      "title": "AfterShock iOS 1.8 Released",
+      "identifier": "aftershock-ios-1.8",
+      "caption": "Sorts all Echomail, Netmail, Sent Netmail, and Duplicates by date with the newest messages at the top, and removes the redundant About item from the main overflow menu (still available in Settings).",
+      "date": "2026-12-30T05:07:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
+    {
       "title": "AfterShock iOS 1.7 Released",
       "identifier": "aftershock-ios-1.7",
       "caption": "Starts new and forwarded Netmails with empty recipient and address fields, stops auto-including the boss/sysop in the Address Book picker, adds Delete All for Sent Netmails, and adds a dedicated Duplicates folder for duplicate echo-mails with one-tap Delete All.",

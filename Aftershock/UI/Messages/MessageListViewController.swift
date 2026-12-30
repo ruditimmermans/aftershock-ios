@@ -3,7 +3,7 @@
 //  Aftershock
 //
 //  Displays messages in a FidoNet Netmail or Echomail area in the AfterShock Android
-//  Holo Light style, with chronological numbering (1..N) and automatic jump to unread.
+//  Holo Light style, sorted by date with the newest messages at the top.
 //
 
 import UIKit
@@ -168,8 +168,7 @@ final class MessageListViewController: UITableViewController {
     private func performInitialScrollIfNeeded() {
         guard !didInitialScroll, !messages.isEmpty, view.window != nil else { return }
         didInitialScroll = true
-        let targetIndex = messages.firstIndex(where: { !$0.isRead }) ?? (messages.count - 1)
-        tableView.scrollToRow(at: IndexPath(row: targetIndex, section: 0), at: .middle, animated: false)
+        tableView.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: false)
     }
 
     @objc private func handleMailStorageUpdated(_ notification: Notification) {

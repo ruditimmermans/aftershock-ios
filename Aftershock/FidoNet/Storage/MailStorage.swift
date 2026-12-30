@@ -235,7 +235,7 @@ public class MailStorage {
                 let netmailMessages = loadMessagesLocked(forArea: MailStorage.netmailTag)
                 let outboundInNetmail = netmailMessages.filter { $0.isOutbound }
                 if !outboundInNetmail.isEmpty {
-                    let remainingInbound = netmailMessages.filter { !$0.isOutbound }
+                    let remainingInbound = sortMessagesNewestFirst(netmailMessages.filter { !$0.isOutbound })
                     var sentMessages = loadMessagesLocked(forArea: MailStorage.sentNetmailTag)
                     var seenKeys = Set(sentMessages.map { $0.dedupKey })
 
@@ -265,7 +265,7 @@ public class MailStorage {
                             sentMessages.append(migrated)
                         }
                     }
-                    sentMessages.sort { $0.date < $1.date }
+                    sentMessages = sortMessagesNewestFirst(sentMessages)
 
                     cachedMessagesByArea[MailStorage.netmailTag] = remainingInbound
                     cachedMessagesByArea[MailStorage.sentNetmailTag] = sentMessages
@@ -580,9 +580,9 @@ public class MailStorage {
                 }
 
                 if addedInArea > 0 {
-                    existing.sort { $0.date < $1.date }
+                    existing = sortMessagesNewestFirst(existing)
                     if maxMessagesPerArea > 0 && existing.count > maxMessagesPerArea {
-                        existing = Array(existing.suffix(maxMessagesPerArea))
+                        existing = Array(existing.prefix(maxMessagesPerArea))
                     }
                     cachedMessagesByArea[areaTag] = existing
                     deletedAreas.remove(areaTag)
@@ -596,9 +596,9 @@ public class MailStorage {
             if !movedDuplicates.isEmpty {
                 var duplicates = loadMessagesLocked(forArea: MailStorage.duplicateEchomailTag)
                 duplicates.append(contentsOf: movedDuplicates)
-                duplicates.sort { $0.date < $1.date }
+                duplicates = sortMessagesNewestFirst(duplicates)
                 if maxMessagesPerArea > 0 && duplicates.count > maxMessagesPerArea {
-                    duplicates = Array(duplicates.suffix(maxMessagesPerArea))
+                    duplicates = Array(duplicates.prefix(maxMessagesPerArea))
                 }
                 cachedMessagesByArea[MailStorage.duplicateEchomailTag] = duplicates
                 deletedAreas.remove(MailStorage.duplicateEchomailTag)
@@ -811,8 +811,13 @@ public class MailStorage {
             cachedMessagesByArea[upper] = []
             return []
         }
-        cachedMessagesByArea[upper] = messages
-        return messages
+        let sorted = sortMessagesNewestFirst(messages)
+        cachedMessagesByArea[upper] = sorted
+        return sorted
+    }
+
+    private func sortMessagesNewestFirst(_ messages: [StoredMessage]) -> [StoredMessage] {
+        return messages.sorted { $0.date > $1.date }
     }
 
     private func scheduleAsyncPersistence() {
@@ -864,10 +869,19 @@ public class MailStorage {
 
     private func updateAreaMetadata(_ areas: inout [MessageArea], tag: String, messages: [StoredMessage]) {
         var unread = 0
-        for msg in messages where !msg.isRead {
-            unread += 1
+        var lastDate: Date?
+        for msg in messages {
+            if !msg.isRead {
+                unread += 1
+            }
+            if let currentLast = lastDate {
+                if msg.date > currentLast {
+                    lastDate = msg.date
+                }
+            } else {
+                lastDate = msg.date
+            }
         }
-        let lastDate = messages.last?.date
         if let idx = areas.firstIndex(where: { $0.tag == tag }) {
             areas[idx].totalCount = messages.count
             areas[idx].unreadCount = unread

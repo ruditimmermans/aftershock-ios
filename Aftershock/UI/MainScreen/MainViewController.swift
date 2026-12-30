@@ -213,12 +213,7 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
         navigationController?.pushViewController(settingsVC, animated: true)
     }
 
-    @objc private func aboutTapped() {
-        let aboutVC = AboutViewController()
-        navigationController?.pushViewController(aboutVC, animated: true)
-    }
-
-    @objc private func overflowMenuTapped() {
+    func makeOverflowMenuController() -> UIAlertController {
         let sheet = UIAlertController(
             title: nil,
             message: nil,
@@ -244,15 +239,16 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Settings", comment: ""), style: .default, handler: { [weak self] _ in
             self?.settingsTapped()
         }))
-        sheet.addAction(UIAlertAction(title: NSLocalizedString("About", comment: ""), style: .default, handler: { [weak self] _ in
-            self?.aboutTapped()
-        }))
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
         if let popover = sheet.popoverPresentationController {
             popover.barButtonItem = navigationItem.rightBarButtonItems?.first
         }
-        present(sheet, animated: true, completion: nil)
+        return sheet
+    }
+
+    @objc private func overflowMenuTapped() {
+        present(makeOverflowMenuController(), animated: true, completion: nil)
     }
 
     @objc private func pollButtonTapped() {

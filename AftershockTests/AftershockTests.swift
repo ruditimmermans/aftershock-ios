@@ -32,7 +32,7 @@ class AftershockTests: XCTestCase {
     }
 
     func testAboutViewControllerAndVersion() {
-        XCTAssertEqual(AboutViewController.appVersionString, "1.7")
+        XCTAssertEqual(AboutViewController.appVersionString, "1.8")
         XCTAssertEqual(AboutViewController.appDisplayName, "AfterShock IOS")
         XCTAssertEqual(
             AboutViewController.repositoryURLString,
@@ -49,6 +49,19 @@ class AftershockTests: XCTestCase {
         XCTAssertTrue(text.contains("Rudi Timmermans (2:292/140.0)"))
         XCTAssertTrue(text.contains("https://github.com/ruditimmermans/aftershock-ios"))
         XCTAssertTrue(text.contains("GNU General Public License v3.0 (GPLv3)"))
+    }
+
+    func testMainOverflowMenuExcludesAbout() {
+        let mainVC = MainViewController()
+        mainVC.loadViewIfNeeded()
+
+        let sheet = mainVC.makeOverflowMenuController()
+        let titles = sheet.actions.compactMap { $0.title }
+
+        XCTAssertFalse(titles.contains(NSLocalizedString("About", comment: "")))
+        XCTAssertTrue(titles.contains(NSLocalizedString("Settings", comment: "")))
+        XCTAssertTrue(titles.contains(NSLocalizedString("Address Book", comment: "")))
+        XCTAssertTrue(titles.contains(NSLocalizedString("Nodelist", comment: "")))
     }
 
     func testComposeUpdatesNewMessageHeaderWhenRecipientSelectedAndHasNoKeyboardAccessoryBar() throws {
