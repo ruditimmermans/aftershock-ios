@@ -258,6 +258,15 @@
   ],
   "news": [
     {
+      "title": "AfterShock iOS 2.1 Released",
+      "identifier": "aftershock-ios-2.1",
+      "caption": "Fixes echomail and netmail dates from remote time zones by parsing the FidoNet TZUTC kludge into local time, normalizes existing stored messages on load, and displays the arrival date separately on the Attr row in the message reader.",
+      "date": "2026-12-30T11:37:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
+    {
       "title": "AfterShock iOS 2.0 Released",
       "identifier": "aftershock-ios-2.0",
       "caption": "Adds local iOS notifications and app icon badges whenever new Netmail or Echomail addressed to you arrives, with tap-to-open navigation, reliable background poll settings loading, and a new Notifications section in Settings.",

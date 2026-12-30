@@ -24,6 +24,22 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
         return messages[currentIndex]
     }
 
+    var currentDisplayedWrittenDateText: String? {
+        guard let page = pageViewController?.viewControllers?.first as? MessageReaderPageViewController else {
+            return nil
+        }
+        page.loadViewIfNeeded()
+        return page.displayedWrittenDateText
+    }
+
+    var currentDisplayedReceivedDateText: String? {
+        guard let page = pageViewController?.viewControllers?.first as? MessageReaderPageViewController else {
+            return nil
+        }
+        page.loadViewIfNeeded()
+        return page.displayedReceivedDateText
+    }
+
     init(messages: [StoredMessage], initialIndex: Int) {
         self.messages = messages
         self.currentIndex = max(0, min(initialIndex, max(0, messages.count - 1)))
@@ -404,6 +420,8 @@ private final class MessageReaderPageViewController: UIViewController {
     private let showKludges: Bool
 
     private let textView = UITextView()
+    private(set) var displayedWrittenDateText: String = ""
+    private(set) var displayedReceivedDateText: String = ""
 
     private var isNetmailFolder: Bool {
         let upper = message.areaTag.uppercased()
@@ -458,7 +476,10 @@ private final class MessageReaderPageViewController: UIViewController {
         headerStack.spacing = 2
         headerStack.translatesAutoresizingMaskIntoConstraints = false
 
-        let dateFormatted = AfterShockTheme.formatHeaderDate(message.date)
+        let writtenDateFormatted = AfterShockTheme.formatHeaderDate(message.date)
+        let receivedDateFormatted = AfterShockTheme.formatHeaderDate(message.receivedDate ?? message.date)
+        displayedWrittenDateText = writtenDateFormatted
+        displayedReceivedDateText = receivedDateFormatted
         let cleanFromName = isNetmailFolder
             ? PacketProcessor.stripParenthesizedNumbers(from: message.fromName)
             : message.fromName
@@ -481,7 +502,7 @@ private final class MessageReaderPageViewController: UIViewController {
         headerStack.addArrangedSubview(makeHeaderRow(
             label: fromLabelTitle,
             value: fromText,
-            trailingDate: dateFormatted,
+            trailingDate: writtenDateFormatted,
             font: headerFont,
             labelWidth: fieldLabelWidth,
             allowWrap: fontSize >= 18.0
@@ -505,7 +526,7 @@ private final class MessageReaderPageViewController: UIViewController {
         headerStack.addArrangedSubview(makeHeaderRow(
             label: attrLabelTitle,
             value: attrText,
-            trailingDate: dateFormatted,
+            trailingDate: receivedDateFormatted,
             font: headerFont,
             labelWidth: fieldLabelWidth,
             allowWrap: false

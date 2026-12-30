@@ -194,6 +194,7 @@ public class PacketProcessor {
 
             var toStore = [StoredMessage]()
             toStore.reserveCapacity(packet.messages.count)
+            let receivedAt = Date()
 
             for msg in packet.messages {
                 let tag = msg.normalizedAreaTag
@@ -213,6 +214,7 @@ public class PacketProcessor {
                     subject: rawSubject.isEmpty ? "(no subject)" : rawSubject,
                     date: msg.date,
                     dateString: msg.dateString,
+                    receivedDate: receivedAt,
                     body: cleanBody,
                     kludges: msg.kludges,
                     msgId: msg.msgId,
@@ -300,7 +302,7 @@ public class PacketProcessor {
     /// Formats the FidoNet tearline (`--- ...`) from settings (falling back to AfterShock/iOS version).
     public static func formattedTearline(
         tearlineSetting: String?,
-        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0"
+        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.1"
     ) -> String {
         let trimmed = (tearlineSetting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -363,9 +365,9 @@ public class PacketProcessor {
         let serialHex = PacketProcessor.nextMsgIdSerialHex()
         let msgId = "\(origAddress.string4D) \(serialHex)"
 
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.1"
         let pidKludge = "PID: AfterShock/iOS \(version)"
-        let tzutcKludge = "TZUTC: \(FidoPacket.formatTZUTC())"
+        let tzutcKludge = "TZUTC: \(FidoPacket.formatTZUTC(for: now))"
 
         var kludges: [String] = []
         if isNetmail {

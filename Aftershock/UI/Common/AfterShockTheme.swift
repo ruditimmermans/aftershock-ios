@@ -264,13 +264,18 @@ enum AfterShockTheme {
 
     // MARK: - Date & Attribute Formatting
 
+    private static let shortHeaderDateFormatterLock = NSLock()
     private static let shortHeaderDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "dd MMM yy  HH:mm"
+        formatter.timeZone = TimeZone.autoupdatingCurrent
         return formatter
     }()
 
-    static func formatHeaderDate(_ date: Date) -> String {
+    static func formatHeaderDate(_ date: Date, timeZone: TimeZone? = nil) -> String {
+        shortHeaderDateFormatterLock.lock()
+        defer { shortHeaderDateFormatterLock.unlock() }
+        shortHeaderDateFormatter.timeZone = timeZone ?? TimeZone.autoupdatingCurrent
         return shortHeaderDateFormatter.string(from: date)
     }
 
