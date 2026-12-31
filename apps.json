@@ -21,6 +21,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "2.2",
+          "buildVersion": "15",
+          "date": "2026-12-31T07:17:06Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v2.2** (build 15).\n\n- **Tag**: `v2.2`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `e2d2ad9`\n\n## What's Changed\n* v2.2: Add live Address Book and Nodelist autocomplete in Netmail compose by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/19\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.0.1...v2.2",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.2/Aftershock-2.2-unsigned.ipa",
+          "size": 17148417,
+          "sha256": "75b3c6f4d3ffb645cea1c692ba6262410f72fb6e95fb4c0d7a20a41a10cda960",
+          "minOSVersion": "12.0"
+        },
+        {
           "version": "2.1",
           "buildVersion": "13",
           "date": "2026-12-30T11:51:08Z",
@@ -155,6 +165,16 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "2.2",
+              "buildVersion": "15",
+              "date": "2026-12-31T07:17:06Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v2.2** (build 15).\n\n- **Tag**: `v2.2`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `e2d2ad9`\n\n## What's Changed\n* v2.2: Add live Address Book and Nodelist autocomplete in Netmail compose by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/19\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.0.1...v2.2",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.2/Aftershock-2.2-unsigned.ipa",
+              "size": 17148417,
+              "sha256": "75b3c6f4d3ffb645cea1c692ba6262410f72fb6e95fb4c0d7a20a41a10cda960",
+              "minOSVersion": "12.0"
+            },
             {
               "version": "2.1",
               "buildVersion": "13",
