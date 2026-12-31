@@ -32,7 +32,7 @@ class AftershockTests: XCTestCase {
     }
 
     func testAboutViewControllerAndVersion() {
-        XCTAssertEqual(AboutViewController.appVersionString, "2.0.1")
+        XCTAssertEqual(AboutViewController.appVersionString, "2.2")
         XCTAssertEqual(AboutViewController.appDisplayName, "AfterShock IOS")
         XCTAssertEqual(
             AboutViewController.repositoryURLString,
@@ -378,5 +378,195 @@ class AftershockTests: XCTestCase {
         XCTAssertEqual(legacyDetailVC.currentDisplayedReceivedDateText, AfterShockTheme.formatHeaderDate(writtenDate))
     }
 
+    func testNetmailRecipientLookupCombinesAddressBookAndNodelistWithDeduplicationAndRanking() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AftershockRecipientLookup_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true, attributes: nil)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let addressBook = AddressBookStorage(
+            storageFileURL: tempDir.appendingPathComponent("addressbook.json", isDirectory: false)
+        )
+        try addressBook.save(AddressBookEntry(
+            name: "Rudi Timmermans",
+            ftnAddress: "2:292/140",
+            systemName: "The Box",
+            notes: "Belgium"
+        ))
+        try addressBook.save(AddressBookEntry(
+            name: "AreaFix",
+            ftnAddress: "2:292/140",
+            systemName: "The Box",
+            notes: "Echo robot"
+        ))
+        try addressBook.save(AddressBookEntry(
+            name: "Rudi Point",
+            ftnAddress: "2:292/140.1",
+            systemName: "AfterShock Point"
+        ))
+
+        let sampleNodelist = """
+        ;A FidoNet Nodelist Sample
+        Zone,2,Europe,Belgium,Zone_Coordinator,-Unpublished-,300,CM
+        Host,292,Belgium_Net,Antwerp,Net_Host,-Unpublished-,300,CM
+        ,140,The_Box,Antwerp,Rudi_Timmermans,-Unpublished-,300,CM,INA:box.example.org,IBN
+        ,200,Ghent_BBS,Ghent,Rudi_Vermeer,-Unpublished-,300,CM,IBN
+        Down,201,Old_BBS,Bruges,Rudi_Down,-Unpublished-,300,CM
+        ,300,Leuven_BBS,Leuven,Christina_Peeters,-Unpublished-,300,CM,IBN
+        ,301,Brussels_BBS,Brussels,John_Smith,-Unpublished-,300,CM,INA:brussels.example.org,IBN
+        """
+        let nodelist = NodelistManager(
+            storageDirectory: tempDir.appendingPathComponent("nodelist", isDirectory: true),
+            logger: { _ in }
+        )
+        try nodelist.importRawNodelist(
+            data: Data(sampleNodelist.utf8),
+            filename: "nodelist.test",
+            sourceURL: "https://nodelist.fidonet.cc/nodelists"
+        )
+
+        let lookup = NetmailRecipientLookup(addressBook: addressBook, nodelistManager: nodelist)
+
+        // Empty / whitespace queries produce no results
+        XCTAssertTrue(lookup.search(query: "   ").isEmpty)
+
+        // Name query combines Address Book first, then deduplicated Nodelist (active before Down)
+        let rudiResult = lookup.search(query: "Rudi")
+        XCTAssertEqual(rudiResult.addressBookMatches.map { $0.name }, ["Rudi Point", "Rudi Timmermans"])
+        XCTAssertEqual(rudiResult.addressBookMatches.map { $0.source }, [.addressBook, .addressBook])
+        XCTAssertEqual(rudiResult.nodelistMatches.map { $0.name }, ["Rudi Vermeer", "Rudi Down"])
+        XCTAssertEqual(rudiResult.nodelistMatches.map { $0.address }, ["2:292/200", "2:292/201"])
+        XCTAssertEqual(rudiResult.nodelistMatches.map { $0.source }, [.nodelist, .nodelist])
+        XCTAssertFalse(rudiResult.nodelistMatches.contains(where: { $0.address == "2:292/140" }))
+
+        // Word-prefix matching finds last name cleanly
+        let lastNameResult = lookup.search(query: "Timmer")
+        XCTAssertEqual(lastNameResult.addressBookMatches.map { $0.name }, ["Rudi Timmermans"])
+        XCTAssertTrue(lastNameResult.nodelistMatches.isEmpty)
+
+        // Searching by address keeps distinct names (e.g. AreaFix and Rudi Timmermans) at the same node
+        let addrResult = lookup.search(query: "2:292/140")
+        XCTAssertTrue(addrResult.addressBookMatches.contains(where: { $0.name == "AreaFix" && $0.address == "2:292/140" }))
+        XCTAssertTrue(addrResult.addressBookMatches.contains(where: { $0.name == "Rudi Timmermans" && $0.address == "2:292/140" }))
+        XCTAssertFalse(addrResult.nodelistMatches.contains(where: { $0.name == "Rudi Timmermans" && $0.address == "2:292/140" }))
+
+        // Nodelist flags (like INA:) must not pollute name searches
+        let inaResult = lookup.search(query: "Ina")
+        XCTAssertEqual(inaResult.nodelistMatches.map { $0.name }, ["Christina Peeters"])
+
+        // Async lookup delivers identical results on the main queue
+        let exp = expectation(description: "Async recipient lookup")
+        lookup.searchAsync(query: "Rudi") { asyncResult in
+            XCTAssertTrue(Thread.isMainThread)
+            XCTAssertEqual(asyncResult, rudiResult)
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 3.0)
+    }
+
+    func testComposeNetmailAutocompleteShowsAndSelectsFromAddressBookAndNodelist() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AftershockComposeAutocomplete_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true, attributes: nil)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let defaults = UserDefaults.standard
+        let previousNewHeader = defaults.object(forKey: SettingsHelper.Keys.newMessageHeader)
+        let previousSettings = GlobalSettings.instance.settings
+        defer {
+            if let previousNewHeader = previousNewHeader {
+                defaults.set(previousNewHeader, forKey: SettingsHelper.Keys.newMessageHeader)
+            } else {
+                defaults.removeObject(forKey: SettingsHelper.Keys.newMessageHeader)
+            }
+            GlobalSettings.instance.settings = previousSettings
+        }
+
+        GlobalSettings.instance.settings = nil
+        defaults.set("Hello %fromfirst!", forKey: SettingsHelper.Keys.newMessageHeader)
+
+        let addressBook = AddressBookStorage(
+            storageFileURL: tempDir.appendingPathComponent("addressbook.json", isDirectory: false)
+        )
+        try addressBook.save(AddressBookEntry(
+            name: "Rudi Timmermans",
+            ftnAddress: "2:292/140",
+            systemName: "The Box"
+        ))
+
+        let sampleNodelist = """
+        ;A FidoNet Nodelist Sample
+        Zone,2,Europe,Belgium,Zone_Coordinator,-Unpublished-,300,CM
+        Host,292,Belgium_Net,Antwerp,Net_Host,-Unpublished-,300,CM
+        ,140,The_Box,Antwerp,Rudi_Timmermans,-Unpublished-,300,CM,IBN
+        ,200,Ghent_BBS,Ghent,Rudi_Vermeer,-Unpublished-,300,CM,IBN
+        """
+        let nodelist = NodelistManager(
+            storageDirectory: tempDir.appendingPathComponent("nodelist", isDirectory: true),
+            logger: { _ in }
+        )
+        try nodelist.importRawNodelist(
+            data: Data(sampleNodelist.utf8),
+            filename: "nodelist.test",
+            sourceURL: "https://nodelist.fidonet.cc/nodelists"
+        )
+
+        let netmailVC = ComposeMessageViewController(
+            areaTag: MailStorage.netmailTag,
+            replyTo: nil,
+            addressBook: addressBook,
+            nodelistManager: nodelist
+        )
+        netmailVC.loadViewIfNeeded()
+
+        XCTAssertFalse(netmailVC.hasKeyboardAccessoryView)
+        XCTAssertFalse(netmailVC.isShowingRecipientSuggestions)
+
+        // Typing a name shows both Address Book and Nodelist matches in separate sections
+        netmailVC.applyToNameInput("Rudi", immediateLookup: true)
+        XCTAssertTrue(netmailVC.isShowingRecipientSuggestions)
+        XCTAssertEqual(netmailVC.currentRecipientSuggestionSectionTitles, [
+            NSLocalizedString("Address Book", comment: ""),
+            NSLocalizedString("Nodelist", comment: "")
+        ])
+        XCTAssertEqual(netmailVC.currentRecipientSuggestions.map { $0.name }, [
+            "Rudi Timmermans",
+            "Rudi Vermeer"
+        ])
+
+        // Selecting a Nodelist suggestion populates To Name, FTN Address, updates header, and hides dropdown
+        netmailVC.selectRecipientSuggestion(at: IndexPath(row: 0, section: 1))
+        XCTAssertEqual(netmailVC.currentToName, "Rudi Vermeer")
+        XCTAssertEqual(netmailVC.currentToAddress, "2:292/200")
+        XCTAssertTrue(netmailVC.currentBodyText.hasPrefix("Hello Rudi!"))
+        XCTAssertFalse(netmailVC.isShowingRecipientSuggestions)
+
+        // Selecting an Address Book suggestion works equally well
+        netmailVC.applyToNameInput("Rudi", immediateLookup: true)
+        XCTAssertTrue(netmailVC.isShowingRecipientSuggestions)
+        netmailVC.selectRecipientSuggestion(at: IndexPath(row: 0, section: 0))
+        XCTAssertEqual(netmailVC.currentToName, "Rudi Timmermans")
+        XCTAssertEqual(netmailVC.currentToAddress, "2:292/140")
+        XCTAssertFalse(netmailVC.isShowingRecipientSuggestions)
+
+        // Clearing the To Name field hides suggestions
+        netmailVC.applyToNameInput("Rudi", immediateLookup: true)
+        XCTAssertTrue(netmailVC.isShowingRecipientSuggestions)
+        netmailVC.applyToNameInput("", immediateLookup: true)
+        XCTAssertFalse(netmailVC.isShowingRecipientSuggestions)
+
+        // Echomail composer does not show Netmail recipient suggestions
+        let echoVC = ComposeMessageViewController(
+            areaTag: "FIDOTEST",
+            replyTo: nil,
+            addressBook: addressBook,
+            nodelistManager: nodelist
+        )
+        echoVC.loadViewIfNeeded()
+        echoVC.applyToNameInput("Rudi", immediateLookup: true)
+        XCTAssertFalse(echoVC.isShowingRecipientSuggestions)
+    }
+
 }
+
 

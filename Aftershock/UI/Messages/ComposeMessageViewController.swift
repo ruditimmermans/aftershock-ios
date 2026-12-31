@@ -8,12 +8,18 @@
 
 import UIKit
 
-final class ComposeMessageViewController: UIViewController, UITextFieldDelegate, UITextViewDelegate {
+final class ComposeMessageViewController: UIViewController, UITextFieldDelegate, UITextViewDelegate, UITableViewDataSource, UITableViewDelegate {
+
+    private struct SuggestionSection {
+        let title: String
+        let items: [NetmailRecipientSuggestion]
+    }
 
     private let areaTag: String
     private let replyTo: StoredMessage?
     private let forwardMessage: StoredMessage?
     private let initialRecipient: AddressBookEntry?
+    private let recipientLookup: NetmailRecipientLookup
 
     private let toNameField = UITextField()
     private let toAddressField = UITextField()
@@ -21,10 +27,21 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
     private let bodyTextView = UITextView()
     private let addressBookButton = HoloButton(title: NSLocalizedString("Address Book", comment: ""))
     private let nodelistButton = HoloButton(title: NSLocalizedString("Nodelist", comment: ""))
+    private let suggestionsContainerView = UIView()
+    private let suggestionsTableView = UITableView(frame: .zero, style: .plain)
 
     private var bodyTextViewBottomConstraint: NSLayoutConstraint?
+    private var suggestionsHeightConstraint: NSLayoutConstraint?
+    private var suggestionsBottomConstraint: NSLayoutConstraint?
+    private var suggestionSections: [SuggestionSection] = []
+    private var recipientSearchGeneration: Int = 0
+    private var recipientSearchWorkItem: DispatchWorkItem?
     private var newMessageHeaderTemplate: String = ""
     private var lastRenderedNewMessageHeader: String?
+
+    private let suggestionHeaderHeight: CGFloat = 24.0
+    private let suggestionRowHeight: CGFloat = 52.0
+    private let suggestionMaxHeight: CGFloat = 280.0
 
     private var isNetmail: Bool {
         return areaTag.uppercased() == MailStorage.netmailTag
@@ -164,6 +181,50 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
             && toNameField.smartDashesType == .no
     }
 
+    var isShowingRecipientSuggestions: Bool {
+        return isNetmail && !suggestionsContainerView.isHidden && !suggestionSections.isEmpty
+    }
+
+    var currentRecipientSuggestions: [NetmailRecipientSuggestion] {
+        return suggestionSections.flatMap { $0.items }
+    }
+
+    var currentRecipientSuggestionSectionTitles: [String] {
+        return suggestionSections.map { $0.title }
+    }
+
+    func applyToNameInput(_ text: String, immediateLookup: Bool = false) {
+        toNameField.text = text
+        updateNewMessageHeader(for: text)
+        if immediateLookup {
+            cancelPendingRecipientSearch()
+            guard isNetmail else {
+                hideRecipientSuggestions()
+                return
+            }
+            let result = recipientLookup.search(query: text)
+            applyRecipientSearchResult(result)
+        } else {
+            scheduleRecipientLookup(for: text, debounced: false)
+        }
+    }
+
+    func selectRecipientSuggestion(at indexPath: IndexPath) {
+        guard indexPath.section >= 0,
+              indexPath.section < suggestionSections.count,
+              indexPath.row >= 0,
+              indexPath.row < suggestionSections[indexPath.section].items.count else {
+            return
+        }
+        let suggestion = suggestionSections[indexPath.section].items[indexPath.row]
+        applySelectedRecipient(name: suggestion.name, address: suggestion.address)
+        if (subjectField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            subjectField.becomeFirstResponder()
+        } else {
+            bodyTextView.becomeFirstResponder()
+        }
+    }
+
     func applyBodyInput(_ text: String, in range: NSRange) {
         if self.textView(bodyTextView, shouldChangeTextIn: range, replacementText: text) {
             let current = (bodyTextView.text ?? "") as NSString
@@ -193,13 +254,19 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
         areaTag: String,
         replyTo: StoredMessage?,
         initialRecipient: AddressBookEntry? = nil,
-        forwardMessage: StoredMessage? = nil
+        forwardMessage: StoredMessage? = nil,
+        addressBook: AddressBookStorage = .shared,
+        nodelistManager: NodelistManager = .shared
     ) {
         let upper = areaTag.uppercased()
         self.areaTag = (upper == MailStorage.sentNetmailTag) ? MailStorage.netmailTag : upper
         self.replyTo = replyTo
         self.initialRecipient = initialRecipient
         self.forwardMessage = forwardMessage
+        self.recipientLookup = NetmailRecipientLookup(
+            addressBook: addressBook,
+            nodelistManager: nodelistManager
+        )
         super.init(nibName: nil, bundle: nil)
         let displayArea = (self.areaTag == MailStorage.netmailTag)
             ? NSLocalizedString("Netmail", comment: "")
@@ -237,6 +304,10 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
         setupLayout()
         prefillFields()
 
+        if isNetmail {
+            recipientLookup.preloadNodelistIfNeeded()
+        }
+
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(keyboardWillChangeFrame(_:)),
@@ -252,6 +323,7 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
     }
 
     deinit {
+        recipientSearchWorkItem?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -270,6 +342,7 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
         toAddressField.layer.borderColor = border
         subjectField.layer.borderColor = border
         bodyTextView.layer.borderColor = border
+        suggestionsTableView.layer.borderColor = border
     }
 
     private func setupLayout() {
@@ -295,6 +368,7 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
             fontSize: fontSize
         )
         toNameField.returnKeyType = .next
+        toNameField.clearButtonMode = .whileEditing
         toNameField.delegate = self
         toNameField.addTarget(self, action: #selector(toNameDidChange), for: .editingChanged)
 
@@ -387,6 +461,60 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
             bodyTextView.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -12),
             bottomConstraint
         ])
+
+        if isNetmail {
+            suggestionsContainerView.isHidden = true
+            suggestionsContainerView.backgroundColor = .clear
+            suggestionsContainerView.layer.shadowColor = UIColor.black.cgColor
+            suggestionsContainerView.layer.shadowOpacity = 0.18
+            suggestionsContainerView.layer.shadowRadius = 6.0
+            suggestionsContainerView.layer.shadowOffset = CGSize(width: 0, height: 3)
+            suggestionsContainerView.translatesAutoresizingMaskIntoConstraints = false
+
+            suggestionsTableView.dataSource = self
+            suggestionsTableView.delegate = self
+            suggestionsTableView.backgroundColor = AfterShockTheme.fieldBackground
+            suggestionsTableView.separatorColor = AfterShockTheme.rowSeparator
+            suggestionsTableView.separatorInset = UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
+            suggestionsTableView.keyboardDismissMode = .none
+            suggestionsTableView.tableFooterView = UIView()
+            suggestionsTableView.rowHeight = suggestionRowHeight
+            suggestionsTableView.layer.cornerRadius = 4.0
+            suggestionsTableView.layer.borderWidth = 1.0
+            suggestionsTableView.layer.borderColor = AfterShockTheme.fieldBorder.cgColor
+            suggestionsTableView.clipsToBounds = true
+            suggestionsTableView.accessibilityIdentifier = "RecipientSuggestionsTableView"
+            if #available(iOS 15.0, *) {
+                suggestionsTableView.sectionHeaderTopPadding = 0
+            }
+            suggestionsTableView.translatesAutoresizingMaskIntoConstraints = false
+
+            suggestionsContainerView.addSubview(suggestionsTableView)
+            view.addSubview(suggestionsContainerView)
+
+            let heightConstraint = suggestionsContainerView.heightAnchor.constraint(equalToConstant: 0)
+            heightConstraint.priority = .defaultHigh
+            self.suggestionsHeightConstraint = heightConstraint
+
+            let suggBottomConstraint = suggestionsContainerView.bottomAnchor.constraint(
+                lessThanOrEqualTo: guide.bottomAnchor,
+                constant: -8
+            )
+            self.suggestionsBottomConstraint = suggBottomConstraint
+
+            NSLayoutConstraint.activate([
+                suggestionsTableView.topAnchor.constraint(equalTo: suggestionsContainerView.topAnchor),
+                suggestionsTableView.leadingAnchor.constraint(equalTo: suggestionsContainerView.leadingAnchor),
+                suggestionsTableView.trailingAnchor.constraint(equalTo: suggestionsContainerView.trailingAnchor),
+                suggestionsTableView.bottomAnchor.constraint(equalTo: suggestionsContainerView.bottomAnchor),
+
+                suggestionsContainerView.topAnchor.constraint(equalTo: toRow.bottomAnchor, constant: 4),
+                suggestionsContainerView.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 12),
+                suggestionsContainerView.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -12),
+                heightConstraint,
+                suggBottomConstraint
+            ])
+        }
     }
 
     private func configureField(
@@ -607,11 +735,94 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
     }
 
     func applySelectedRecipient(name: String, address: String?) {
+        cancelPendingRecipientSearch()
+        hideRecipientSuggestions()
         toNameField.text = name
         if isNetmail, let address = address {
             toAddressField.text = address
         }
         updateNewMessageHeader(for: name)
+    }
+
+    private func handleToNameEdited() {
+        let text = toNameField.text ?? ""
+        updateNewMessageHeader(for: text)
+        scheduleRecipientLookup(for: text, debounced: true)
+    }
+
+    private func cancelPendingRecipientSearch() {
+        recipientSearchWorkItem?.cancel()
+        recipientSearchWorkItem = nil
+        recipientSearchGeneration += 1
+    }
+
+    private func hideRecipientSuggestions() {
+        let hadSuggestions = !suggestionSections.isEmpty || !suggestionsContainerView.isHidden
+        suggestionSections = []
+        suggestionsHeightConstraint?.constant = 0
+        suggestionsContainerView.isHidden = true
+        if hadSuggestions {
+            suggestionsTableView.reloadData()
+        }
+    }
+
+    private func scheduleRecipientLookup(for query: String, debounced: Bool = true) {
+        guard isNetmail else { return }
+        cancelPendingRecipientSearch()
+        let expectedGeneration = recipientSearchGeneration
+
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            hideRecipientSuggestions()
+            return
+        }
+
+        let executeSearch = { [weak self] in
+            guard let self = self, self.recipientSearchGeneration == expectedGeneration else { return }
+            self.recipientLookup.searchAsync(query: trimmed) { [weak self] result in
+                guard let self = self, self.recipientSearchGeneration == expectedGeneration else { return }
+                self.applyRecipientSearchResult(result)
+            }
+        }
+
+        if debounced {
+            let item = DispatchWorkItem(block: executeSearch)
+            recipientSearchWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.10, execute: item)
+        } else {
+            executeSearch()
+        }
+    }
+
+    private func applyRecipientSearchResult(_ result: NetmailRecipientSearchResult) {
+        var sections: [SuggestionSection] = []
+        if !result.addressBookMatches.isEmpty {
+            sections.append(SuggestionSection(
+                title: NSLocalizedString("Address Book", comment: ""),
+                items: result.addressBookMatches
+            ))
+        }
+        if !result.nodelistMatches.isEmpty {
+            sections.append(SuggestionSection(
+                title: NSLocalizedString("Nodelist", comment: ""),
+                items: result.nodelistMatches
+            ))
+        }
+
+        guard !sections.isEmpty else {
+            hideRecipientSuggestions()
+            return
+        }
+
+        suggestionSections = sections
+        let totalRows = sections.reduce(0) { $0 + $1.items.count }
+        let desiredHeight = CGFloat(sections.count) * suggestionHeaderHeight
+            + CGFloat(totalRows) * suggestionRowHeight
+        suggestionsHeightConstraint?.constant = min(desiredHeight, suggestionMaxHeight)
+        suggestionsTableView.reloadData()
+        suggestionsTableView.contentOffset = .zero
+        suggestionsContainerView.isHidden = false
+        view.bringSubviewToFront(suggestionsContainerView)
     }
 
     private func updateNewMessageHeader(for recipientName: String) {
@@ -658,6 +869,27 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
 
     // MARK: - UITextFieldDelegate
 
+    func textFieldDidBeginEditing(_ textField: UITextField) {
+        if textField === toNameField {
+            guard isNetmail else { return }
+            let trimmedAddress = (toAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedName = (toNameField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedAddress.isEmpty && !trimmedName.isEmpty {
+                scheduleRecipientLookup(for: trimmedName, debounced: false)
+            }
+        } else {
+            cancelPendingRecipientSearch()
+            hideRecipientSuggestions()
+        }
+    }
+
+    func textFieldDidEndEditing(_ textField: UITextField) {
+        if textField === toNameField {
+            cancelPendingRecipientSearch()
+            hideRecipientSuggestions()
+        }
+    }
+
     func textField(
         _ textField: UITextField,
         shouldChangeCharactersIn range: NSRange,
@@ -684,13 +916,15 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
             )
         }
         if textField === toNameField {
-            updateNewMessageHeader(for: textField.text ?? "")
+            handleToNameEdited()
         }
         return false
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         if textField === toNameField {
+            cancelPendingRecipientSearch()
+            hideRecipientSuggestions()
             if isNetmail {
                 toAddressField.becomeFirstResponder()
             } else {
@@ -707,6 +941,11 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
     }
 
     // MARK: - UITextViewDelegate
+
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        cancelPendingRecipientSearch()
+        hideRecipientSuggestions()
+    }
 
     func textView(
         _ textView: UITextView,
@@ -755,13 +994,88 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
         textView.selectedRange = NSRange(location: min(normalizedPrefixLen, maxLen), length: 0)
     }
 
+    // MARK: - UITableViewDataSource & UITableViewDelegate (Recipient Suggestions)
+
+    func numberOfSections(in tableView: UITableView) -> Int {
+        return suggestionSections.count
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return suggestionSections[section].items.count
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        return suggestionHeaderHeight
+    }
+
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        let header = UIView()
+        header.backgroundColor = AfterShockTheme.actionBarBackground
+
+        let label = UILabel()
+        label.text = suggestionSections[section].title.uppercased()
+        label.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        label.textColor = AfterShockTheme.secondaryText
+        label.translatesAutoresizingMaskIntoConstraints = false
+
+        let separator = UIView()
+        separator.backgroundColor = AfterShockTheme.rowSeparator
+        separator.translatesAutoresizingMaskIntoConstraints = false
+
+        header.addSubview(label)
+        header.addSubview(separator)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 10),
+            label.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -10),
+            label.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+
+            separator.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            separator.bottomAnchor.constraint(equalTo: header.bottomAnchor),
+            separator.heightAnchor.constraint(equalToConstant: 0.5)
+        ])
+        return header
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell: UITableViewCell
+        if let dequeued = tableView.dequeueReusableCell(withIdentifier: "RecipientSuggestionCell") {
+            cell = dequeued
+        } else {
+            cell = UITableViewCell(style: .subtitle, reuseIdentifier: "RecipientSuggestionCell")
+            cell.backgroundColor = AfterShockTheme.fieldBackground
+            cell.contentView.backgroundColor = AfterShockTheme.fieldBackground
+            let selectedBg = UIView()
+            selectedBg.backgroundColor = AfterShockTheme.cellSelected
+            cell.selectedBackgroundView = selectedBg
+            cell.textLabel?.font = UIFont.systemFont(ofSize: 15, weight: .medium)
+            cell.detailTextLabel?.font = UIFont.systemFont(ofSize: 12, weight: .regular)
+            cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
+        }
+
+        let suggestion = suggestionSections[indexPath.section].items[indexPath.row]
+        cell.textLabel?.text = "\(suggestion.name) — \(suggestion.address)"
+        cell.textLabel?.textColor = suggestion.isDownOrHold
+            ? AfterShockTheme.secondaryText
+            : AfterShockTheme.primaryText
+        cell.detailTextLabel?.text = suggestion.detail
+        return cell
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        selectRecipientSuggestion(at: indexPath)
+    }
+
     // MARK: - Actions
 
     @objc private func toNameDidChange() {
-        updateNewMessageHeader(for: toNameField.text ?? "")
+        handleToNameEdited()
     }
 
     @objc private func openAddressBookTapped() {
+        cancelPendingRecipientSearch()
+        hideRecipientSuggestions()
         view.endEditing(true)
         let picker = AddressBookViewController(mode: .select(onSelect: { [weak self] entry in
             self?.applySelectedRecipient(name: entry.name, address: entry.displayAddress)
@@ -771,8 +1085,13 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
     }
 
     @objc private func openNodelistTapped() {
+        cancelPendingRecipientSearch()
+        hideRecipientSuggestions()
         view.endEditing(true)
-        let picker = NodelistViewController(mode: .select(initialQuery: nil, onSelect: { [weak self] entry in
+        let trimmedAddress = (toAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = (toNameField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let initialQuery = (trimmedAddress.isEmpty && !trimmedName.isEmpty) ? trimmedName : nil
+        let picker = NodelistViewController(mode: .select(initialQuery: initialQuery, onSelect: { [weak self] entry in
             self?.applySelectedRecipient(name: entry.displaySysop, address: entry.address)
         }))
         let nav = AfterShockNavigationController(rootViewController: picker)
@@ -800,6 +1119,7 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
 
     private func updateEditorBottomOffset(_ bottomOffset: CGFloat, userInfo: [AnyHashable: Any]?) {
         bodyTextViewBottomConstraint?.constant = -(bottomOffset + 10)
+        suggestionsBottomConstraint?.constant = -(bottomOffset + 8)
         bodyTextView.contentInset.bottom = 0
         bodyTextView.scrollIndicatorInsets.bottom = 0
 

@@ -613,6 +613,111 @@ public final class NodelistManager {
         }
     }
 
+    /// Warms the in-memory nodelist index on a background queue if a cached nodelist exists on disk.
+    public func preloadAsync() {
+        guard !isLoadedInMemory, metadata != nil else { return }
+        searchQueue.async { [weak self] in
+            _ = self?.getOrLoadIndex()
+        }
+    }
+
+    /// Searches nodelist entries for netmail recipient autocomplete, matching sysop name,
+    /// FTN address, and BBS/system name (excluding noisy flag/phone matches) and ranking
+    /// name matches highest.
+    public func searchRecipients(query: String, limit: Int = 25) -> [NodelistEntry] {
+        let index = getOrLoadIndex()
+        return performRecipientSearch(in: index, query: query, limit: limit)
+    }
+
+    /// Asynchronous version of `searchRecipients(query:limit:)` delivering results on the main queue.
+    public func searchRecipientsAsync(
+        query: String,
+        limit: Int = 25,
+        completion: @escaping ([NodelistEntry]) -> Void
+    ) {
+        searchQueue.async { [weak self] in
+            guard let self = self else { return }
+            let index = self.getOrLoadIndex()
+            let results = self.performRecipientSearch(in: index, query: query, limit: limit)
+            DispatchQueue.main.async {
+                completion(results)
+            }
+        }
+    }
+
+    private func performRecipientSearch(in index: NodelistIndex, query: String, limit: Int) -> [NodelistEntry] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, limit > 0, !index.indexedEntries.isEmpty else { return [] }
+
+        let lowered = trimmed.lowercased()
+        let tokens = lowered.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !tokens.isEmpty else { return [] }
+
+        var ranked: [(tier: Int, entry: NodelistEntry)] = []
+
+        for item in index.indexedEntries {
+            let sysopLower = item.sysopLower.isEmpty ? "sysop" : item.sysopLower
+            let allInSysop = tokens.allSatisfy { sysopLower.contains($0) }
+
+            let tier: Int
+            if allInSysop {
+                if sysopLower == lowered {
+                    tier = 0
+                } else if sysopLower.hasPrefix(lowered) {
+                    tier = 1
+                } else if NodelistManager.matchesWordPrefixes(in: sysopLower, tokens: tokens) {
+                    tier = 2
+                } else {
+                    tier = 3
+                }
+            } else {
+                let matchesAll = tokens.allSatisfy { token in
+                    sysopLower.contains(token)
+                        || item.addressLower.contains(token)
+                        || item.systemLower.contains(token)
+                }
+                guard matchesAll else { continue }
+
+                if item.addressLower == lowered || (item.entry.point == 0 && lowered == "\(item.addressLower).0") {
+                    tier = 0
+                } else if item.addressLower.hasPrefix(lowered) || item.systemLower.hasPrefix(lowered) {
+                    tier = 4
+                } else {
+                    tier = 5
+                }
+            }
+
+            ranked.append((tier: tier, entry: item.entry))
+        }
+
+        ranked.sort { lhs, rhs in
+            if lhs.tier != rhs.tier {
+                return lhs.tier < rhs.tier
+            }
+            if lhs.entry.isDownOrHold != rhs.entry.isDownOrHold {
+                return !lhs.entry.isDownOrHold
+            }
+            let cmp = lhs.entry.displaySysop.localizedCaseInsensitiveCompare(rhs.entry.displaySysop)
+            if cmp != .orderedSame {
+                return cmp == .orderedAscending
+            }
+            return lhs.entry.address < rhs.entry.address
+        }
+
+        if ranked.count > limit {
+            return ranked.prefix(limit).map { $0.entry }
+        }
+        return ranked.map { $0.entry }
+    }
+
+    private static func matchesWordPrefixes(in text: String, tokens: [String]) -> Bool {
+        let words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        guard !words.isEmpty else { return false }
+        return tokens.allSatisfy { token in
+            words.contains(where: { $0.hasPrefix(token) })
+        }
+    }
+
     private func performSearch(in index: NodelistIndex, query: String, zone: Int?, limit: Int?) -> [NodelistEntry] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -856,7 +961,7 @@ public final class NodelistManager {
         completion: @escaping (Result<NodelistMetadata, Error>) -> Void
     ) {
         var request = URLRequest(url: url)
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0.1"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.2"
         request.setValue("AfterShock-iOS/\(version)", forHTTPHeaderField: "User-Agent")
 
         let task = session.dataTask(with: request) { [weak self] data, response, error in
