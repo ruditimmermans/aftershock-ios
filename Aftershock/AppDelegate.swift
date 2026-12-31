@@ -19,7 +19,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Override point for customization after application launch.
         let dictionary = Bundle.main.infoDictionary
-        let version = (dictionary?["CFBundleShortVersionString"] as? String) ?? "2.0.1"
+        let version = (dictionary?["CFBundleShortVersionString"] as? String) ?? "2.2"
         Logger.instance.log(message: "AfterShock/iOS \(version)")
 
         retrieveSettings()
