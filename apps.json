@@ -21,6 +21,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "2.3",
+          "buildVersion": "16",
+          "date": "2027-01-01T04:35:02Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v2.3** (build 16).\n\n- **Tag**: `v2.3`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `0b7ceb6`\n\n## What's Changed\n* v2.3: Translate Binkp and Tosser console logs and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/20\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.2...v2.3",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.3/Aftershock-2.3-unsigned.ipa",
+          "size": 17160830,
+          "sha256": "da35704f6b6fd3113057040af2caf0c79f58ac6a190f919137fb3fc4b238341e",
+          "minOSVersion": "12.0"
+        },
+        {
           "version": "2.2",
           "buildVersion": "15",
           "date": "2026-12-31T07:17:06Z",
@@ -165,6 +175,16 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "2.3",
+              "buildVersion": "16",
+              "date": "2027-01-01T04:35:02Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v2.3** (build 16).\n\n- **Tag**: `v2.3`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `0b7ceb6`\n\n## What's Changed\n* v2.3: Translate Binkp and Tosser console logs and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/20\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.2...v2.3",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.3/Aftershock-2.3-unsigned.ipa",
+              "size": 17160830,
+              "sha256": "da35704f6b6fd3113057040af2caf0c79f58ac6a190f919137fb3fc4b238341e",
+              "minOSVersion": "12.0"
+            },
             {
               "version": "2.2",
               "buildVersion": "15",
