@@ -865,7 +865,9 @@ public final class NodelistManager {
         completion: ((Result<NodelistMetadata, Error>?) -> Void)? = nil
     ) {
         guard isEnabled else {
-            completion?(nil)
+            if let completion = completion {
+                DispatchQueue.main.async { completion(nil) }
+            }
             return
         }
         let freq = configuredFrequency
@@ -971,7 +973,7 @@ public final class NodelistManager {
         completion: @escaping (Result<NodelistMetadata, Error>) -> Void
     ) {
         var request = URLRequest(url: url)
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.3"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.4"
         request.setValue("AfterShock-iOS/\(version)", forHTTPHeaderField: "User-Agent")
 
         let task = session.dataTask(with: request) { [weak self] data, response, error in
@@ -997,6 +999,8 @@ public final class NodelistManager {
                (contentType.contains("text/html") || self.looksLikeHTML(data)),
                let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1),
                let nextURL = NodelistManager.extractNodelistLink(fromHTML: html, baseURL: url),
+               let nextScheme = nextURL.scheme?.lowercased(),
+               (nextScheme == "http" || nextScheme == "https"),
                nextURL != url {
                 self.fetchNodelistData(from: nextURL, originalSource: originalSource, allowHTMLFallback: false, completion: completion)
                 return
@@ -1107,20 +1111,24 @@ public final class NodelistManager {
         if (flags & 0x04) != 0 {
             guard offset + 2 <= data.count else { return nil }
             let xlen = Int(data[offset]) | (Int(data[offset + 1]) << 8)
+            guard xlen >= 0, offset + 2 + xlen <= data.count else { return nil }
             offset += 2 + xlen
         }
         // FNAME
         if (flags & 0x08) != 0 {
             while offset < data.count && data[offset] != 0 { offset += 1 }
+            guard offset < data.count else { return nil }
             offset += 1
         }
         // FCOMMENT
         if (flags & 0x10) != 0 {
             while offset < data.count && data[offset] != 0 { offset += 1 }
+            guard offset < data.count else { return nil }
             offset += 1
         }
         // FHCRC
         if (flags & 0x02) != 0 {
+            guard offset + 2 <= data.count else { return nil }
             offset += 2
         }
 
@@ -1142,6 +1150,7 @@ public final class NodelistManager {
         defer { compression_stream_destroy(&stream) }
 
         let chunkSize = 65536
+        let maxDecompressedBytes = 64 * 1024 * 1024
         let dstBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
         defer { dstBuffer.deallocate() }
 
@@ -1159,6 +1168,9 @@ public final class NodelistManager {
                 let status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
                 let produced = chunkSize - stream.dst_size
                 if produced > 0 {
+                    if output.count + produced > maxDecompressedBytes {
+                        return false
+                    }
                     output.append(dstBuffer, count: produced)
                 }
                 if status == COMPRESSION_STATUS_END {

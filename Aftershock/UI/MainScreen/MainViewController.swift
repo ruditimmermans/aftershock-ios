@@ -18,6 +18,7 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
     let logger: Logger = Logger.instance
 
     private var displayedLines: [String] = []
+    private var lastLogRevision: UInt64?
     private var cachedFontSize: CGFloat = AfterShockTheme.configuredFontSize
     private let mailButton = HoloButton(title: NSLocalizedString("Netmail", comment: ""))
     private let echoesButton = HoloButton(title: NSLocalizedString("Echoes", comment: ""))
@@ -178,11 +179,12 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
         cachedFontSize = newFontSize
         console.estimatedRowHeight = max(20.0, newFontSize + 6.0)
 
-        let newLines = logger.snapshot().map { $0.formattedLine }
-        if !forceReload && !fontChanged && newLines.count == displayedLines.count && newLines.last == displayedLines.last {
+        let snap = logger.snapshotWithRevision()
+        if !forceReload && !fontChanged && lastLogRevision == snap.revision {
             return
         }
-        displayedLines = newLines
+        lastLogRevision = snap.revision
+        displayedLines = snap.lines.map { $0.formattedLine }
         console.reloadData()
         scrollToLatestLog(animated: animated)
     }
@@ -241,14 +243,12 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
         }))
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        if let popover = sheet.popoverPresentationController {
-            popover.barButtonItem = navigationItem.rightBarButtonItems?.first
-        }
+        configurePopover(for: sheet, barButtonItem: navigationItem.rightBarButtonItems?.first)
         return sheet
     }
 
     @objc private func overflowMenuTapped() {
-        present(makeOverflowMenuController(), animated: true, completion: nil)
+        presentSafely(makeOverflowMenuController())
     }
 
     @objc private func pollButtonTapped() {
@@ -270,7 +270,7 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
                     self?.settingsTapped()
                 }))
                 alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
-                present(alert, animated: true, completion: nil)
+                presentSafely(alert)
                 return
             } catch {
                 // Handled below
@@ -284,17 +284,18 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
         let types = [kUTTypeData as String, kUTTypeItem as String]
         let picker = UIDocumentPickerViewController(documentTypes: types, in: .import)
         picker.delegate = self
-        present(picker, animated: true, completion: nil)
+        presentSafely(picker)
     }
 
     // MARK: - UIDocumentPickerDelegate
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { return }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let processor = PacketProcessor(storage: .shared)
-            do {
-                let summary = try processor.importAndToss(fileURL: url)
+        PollManager.shared.importAndToss(fileURL: url) { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success(let summary):
+                self.updateUnreadBadges()
                 let msg = String(
                     format: NSLocalizedString("Processed %d packet(s): %d message(s) tossed, %d duplicate(s), %d bad.", comment: ""),
                     summary.packetsProcessed,
@@ -302,21 +303,13 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
                     summary.duplicatesSkipped,
                     summary.badPackets
                 )
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    self.updateUnreadBadges()
-                    let alert = UIAlertController(title: NSLocalizedString("Import Complete", comment: ""), message: msg, preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-                    self.present(alert, animated: true, completion: nil)
-                }
-            } catch {
-                let errMsg = error.localizedDescription
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    let alert = UIAlertController(title: NSLocalizedString("Import Failed", comment: ""), message: errMsg, preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-                    self.present(alert, animated: true, completion: nil)
-                }
+                let alert = UIAlertController(title: NSLocalizedString("Import Complete", comment: ""), message: msg, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                self.presentSafely(alert)
+            case .failure(let error):
+                let alert = UIAlertController(title: NSLocalizedString("Import Failed", comment: ""), message: error.localizedDescription, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                self.presentSafely(alert)
             }
         }
     }
@@ -324,21 +317,34 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
     // MARK: - Notifications
 
     @objc private func pollStateChanged() {
-        DispatchQueue.main.async {
-            self.updatePollControls()
-            self.updateUnreadBadges()
+        if Thread.isMainThread {
+            updatePollControls()
+            updateUnreadBadges()
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.updatePollControls()
+                self?.updateUnreadBadges()
+            }
         }
     }
 
     @objc private func mailUpdated() {
-        DispatchQueue.main.async {
-            self.updateUnreadBadges()
+        if Thread.isMainThread {
+            updateUnreadBadges()
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.updateUnreadBadges()
+            }
         }
     }
 
     @objc private func settingsChanged() {
-        DispatchQueue.main.async {
-            self.reloadConsole(animated: false, forceReload: true)
+        if Thread.isMainThread {
+            reloadConsole(animated: false, forceReload: true)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.reloadConsole(animated: false, forceReload: true)
+            }
         }
     }
 

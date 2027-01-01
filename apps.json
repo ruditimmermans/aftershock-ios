@@ -338,6 +338,15 @@
   ],
   "news": [
     {
+      "title": "AfterShock iOS 2.4 Released",
+      "identifier": "aftershock-ios-2.4",
+      "caption": "Major stability and bug-fix release hardening Binkp networking, POSIX socket handling, ZIP/gzip extraction, background task completion, and UI safety across message, compose, address book, nodelist, and settings screens.",
+      "date": "2027-01-01T07:51:22Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
+    {
       "title": "AfterShock iOS 2.3 Released",
       "identifier": "aftershock-ios-2.3",
       "caption": "Translates the main screen's visible Binkd (Binkp) and Tosser polling logs, along with console status, scheduler, and notification messages, into English, Dutch, and Russian.",

@@ -235,15 +235,22 @@ public final class PollScheduler {
         refreshSchedule()
     }
 
+    private static let timeFormatterLock = NSLock()
+    private static let timeLabelFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
     private func executeScheduledForegroundPoll() {
         guard let settings = GlobalSettings.instance.settings, settings.autoPollEnabled else {
             refreshSchedule()
             return
         }
 
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        let timeLabel = formatter.string(from: Date())
+        PollScheduler.timeFormatterLock.lock()
+        let timeLabel = PollScheduler.timeLabelFormatter.string(from: Date())
+        PollScheduler.timeFormatterLock.unlock()
 
         if PollManager.shared.isBusy {
             Logger.instance.log(message: String(
@@ -275,8 +282,20 @@ public final class PollScheduler {
         scheduleBackgroundRefreshIfNeeded()
         NodelistManager.shared.updateIfDue()
 
+        let completionLock = NSLock()
+        var didComplete = false
+        let finishTask: (Bool) -> Void = { success in
+            completionLock.lock()
+            let shouldComplete = !didComplete
+            didComplete = true
+            completionLock.unlock()
+            if shouldComplete {
+                task.setTaskCompleted(success: success)
+            }
+        }
+
         guard let settings = GlobalSettings.instance.settings, settings.autoPollEnabled else {
-            task.setTaskCompleted(success: true)
+            finishTask(true)
             return
         }
 
@@ -285,14 +304,15 @@ public final class PollScheduler {
         task.expirationHandler = {
             Logger.instance.log(message: NSLocalizedString("Scheduler: background poll expired by iOS", comment: ""))
             PollManager.shared.cancelPoll()
+            finishTask(false)
         }
 
         PollManager.shared.startPoll { result in
             switch result {
             case .success:
-                task.setTaskCompleted(success: true)
+                finishTask(true)
             case .failure:
-                task.setTaskCompleted(success: false)
+                finishTask(false)
             }
         }
     }

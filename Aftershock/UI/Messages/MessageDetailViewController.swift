@@ -20,7 +20,8 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
     private var pageViewController: UIPageViewController!
     private var actionBarHeader: AfterShockActionBarHeader?
 
-    private var currentMessage: StoredMessage {
+    private var currentMessage: StoredMessage? {
+        guard messages.indices.contains(currentIndex) else { return nil }
         return messages[currentIndex]
     }
 
@@ -99,7 +100,7 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
     // MARK: - Setup
 
     private func setupActionBar() {
-        let areaTitle = messages.isEmpty ? "AfterShock" : displayTitle(for: currentMessage.areaTag)
+        let areaTitle = currentMessage.map { displayTitle(for: $0.areaTag) } ?? "AfterShock"
         actionBarHeader = AfterShockTheme.configureActionBar(for: self, title: areaTitle, showBack: true)
 
         let overflowItem = UIBarButtonItem(
@@ -241,21 +242,20 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
     // MARK: - Actions
 
     @objc private func replyTapped() {
-        guard !messages.isEmpty else { return }
+        guard let msg = currentMessage else { return }
         let targetArea: String
-        if isNetmailFolder(currentMessage.areaTag) {
+        if isNetmailFolder(msg.areaTag) {
             targetArea = MailStorage.netmailTag
-        } else if currentMessage.areaTag.uppercased() == MailStorage.duplicateEchomailTag {
-            targetArea = currentMessage.originalAreaTag ?? MailStorage.netmailTag
+        } else if msg.areaTag.uppercased() == MailStorage.duplicateEchomailTag {
+            targetArea = msg.originalAreaTag ?? MailStorage.netmailTag
         } else {
-            targetArea = currentMessage.areaTag
+            targetArea = msg.areaTag
         }
         openReply(inArea: targetArea)
     }
 
     @objc private func forwardMenuTapped() {
-        guard !messages.isEmpty else { return }
-        let msg = currentMessage
+        guard let msg = currentMessage else { return }
 
         let sheet = UIAlertController(
             title: NSLocalizedString("Reply Options", comment: ""),
@@ -292,16 +292,13 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
         }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        if let popover = sheet.popoverPresentationController,
-           let items = navigationItem.rightBarButtonItems, items.count > 2 {
-            popover.barButtonItem = items[2]
-        }
-        present(sheet, animated: true, completion: nil)
+        let barButtonItem = navigationItem.rightBarButtonItems.flatMap { $0.count > 2 ? $0[2] : nil }
+        configurePopover(for: sheet, barButtonItem: barButtonItem)
+        presentSafely(sheet, animated: true)
     }
 
     @objc private func shareTapped() {
-        guard !messages.isEmpty else { return }
-        let msg = currentMessage
+        guard let msg = currentMessage else { return }
         let isNetmail = isNetmailFolder(msg.areaTag)
         let cleanFrom = isNetmail ? PacketProcessor.stripParenthesizedNumbers(from: msg.fromName) : msg.fromName
         let cleanTo = isNetmail ? PacketProcessor.stripParenthesizedNumbers(from: msg.toName) : msg.toName
@@ -324,15 +321,13 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
         \(cleanBody)
         """
         let activity = UIActivityViewController(activityItems: [exportText], applicationActivities: nil)
-        if let popover = activity.popoverPresentationController,
-           let items = navigationItem.rightBarButtonItems, items.count > 1 {
-            popover.barButtonItem = items[1]
-        }
-        present(activity, animated: true, completion: nil)
+        let barButtonItem = navigationItem.rightBarButtonItems.flatMap { $0.count > 1 ? $0[1] : nil }
+        configurePopover(for: activity, barButtonItem: barButtonItem)
+        presentSafely(activity, animated: true)
     }
 
     @objc private func overflowTapped() {
-        guard !messages.isEmpty else { return }
+        guard currentMessage != nil else { return }
         let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
 
         let kludgeTitle = showKludges
@@ -354,26 +349,26 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
 
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        if let popover = sheet.popoverPresentationController {
-            popover.barButtonItem = navigationItem.rightBarButtonItems?.first
-        }
-        present(sheet, animated: true, completion: nil)
+        configurePopover(for: sheet, barButtonItem: navigationItem.rightBarButtonItems?.first)
+        presentSafely(sheet, animated: true)
     }
 
     private func openReply(inArea targetArea: String) {
-        let composeVC = ComposeMessageViewController(areaTag: targetArea, replyTo: currentMessage)
+        guard let msg = currentMessage else { return }
+        let composeVC = ComposeMessageViewController(areaTag: targetArea, replyTo: msg)
         let nav = AfterShockNavigationController(rootViewController: composeVC)
-        present(nav, animated: true, completion: nil)
+        presentSafely(nav, animated: true)
     }
 
     private func openForward() {
-        let composeVC = ComposeMessageViewController(areaTag: MailStorage.netmailTag, replyTo: nil, forwardMessage: currentMessage)
+        guard let msg = currentMessage else { return }
+        let composeVC = ComposeMessageViewController(areaTag: MailStorage.netmailTag, replyTo: nil, forwardMessage: msg)
         let nav = AfterShockNavigationController(rootViewController: composeVC)
-        present(nav, animated: true, completion: nil)
+        presentSafely(nav, animated: true)
     }
 
     private func saveSenderToAddressBook() {
-        let msg = currentMessage
+        guard let msg = currentMessage else { return }
         let cleanFrom = isNetmailFolder(msg.areaTag)
             ? PacketProcessor.stripParenthesizedNumbers(from: msg.fromName)
             : msg.fromName
@@ -388,14 +383,14 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-            self?.present(alert, animated: true, completion: nil)
+            self?.presentSafely(alert, animated: true)
         }
         let nav = AfterShockNavigationController(rootViewController: editor)
-        present(nav, animated: true, completion: nil)
+        presentSafely(nav, animated: true)
     }
 
     private func deleteCurrentMessage() {
-        let msg = currentMessage
+        guard let msg = currentMessage else { return }
         MailStorage.shared.deleteMessage(id: msg.id, inArea: msg.areaTag)
         messages.remove(at: currentIndex)
         if messages.isEmpty {
@@ -735,13 +730,26 @@ private final class MessageReaderPageViewController: UIViewController {
             }
         }
 
+        let preserveOffset = isViewLoaded && view.window != nil
+        let previousOffset = preserveOffset ? textView.contentOffset : .zero
+
         // Only run UIKit's synchronous NSDataDetector when the message text likely contains a link
-        let needsLinkDetection = fullText.contains("://")
+        // and stays within a safe size limit to avoid main-thread stalls on huge messages.
+        let needsLinkDetection = fullText.utf16.count <= 50_000 && (
+            fullText.contains("://")
             || fullText.range(of: "www.", options: .caseInsensitive) != nil
             || fullText.range(of: "mailto:", options: .caseInsensitive) != nil
+        )
         textView.dataDetectorTypes = needsLinkDetection ? [.link] : []
         textView.attributedText = attributed
-        textView.setContentOffset(.zero, animated: false)
+        if preserveOffset {
+            textView.layoutIfNeeded()
+            let maxOffsetY = max(0, textView.contentSize.height - textView.bounds.height)
+            let clampedY = min(max(0, previousOffset.y), maxOffsetY)
+            textView.setContentOffset(CGPoint(x: previousOffset.x, y: clampedY), animated: false)
+        } else {
+            textView.setContentOffset(.zero, animated: false)
+        }
     }
 
     private func isQuoteLine(_ line: Substring) -> Bool {

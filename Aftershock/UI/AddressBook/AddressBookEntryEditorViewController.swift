@@ -79,8 +79,9 @@ final class AddressBookEntryEditorViewController: UITableViewController {
         )
         do {
             let saved = try AddressBookStorage.shared.save(entry)
-            dismiss(animated: true) { [weak self] in
-                self?.onSaved?(saved)
+            let callback = self.onSaved
+            dismiss(animated: true) {
+                callback?(saved)
             }
         } catch {
             let alert = UIAlertController(

@@ -135,7 +135,7 @@ public enum ZipBundleExtractor {
             cdPos += entryHeaderSpan
 
             // Skip directories
-            if rawName.hasSuffix("/") {
+            if rawName.hasSuffix("/") || rawName.hasSuffix("\\") {
                 continue
             }
 
@@ -182,8 +182,12 @@ public enum ZipBundleExtractor {
                 throw ZipBundleError.crcMismatch(rawName)
             }
 
-            // Sanitize to basename to prevent path traversal
-            let safeName = (rawName as NSString).lastPathComponent
+            // Sanitize to basename (normalizing Windows backslashes too) to prevent path traversal
+            let normalizedName = rawName.replacingOccurrences(of: "\\", with: "/")
+            let safeName = (normalizedName as NSString).lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+            if safeName.isEmpty || safeName == "." || safeName == ".." {
+                continue
+            }
             entries.append(ZipBundleEntry(filename: safeName, data: fileData))
         }
 

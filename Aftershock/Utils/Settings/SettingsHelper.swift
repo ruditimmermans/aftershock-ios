@@ -426,11 +426,17 @@ public class SettingsHelper {
         settings.autoPollTimes = parsedPollTimes
 
         settings.origin = raw.origin
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
         if settings.origin.count > MAX_ORIGIN_LENGTH {
             throw SettingsError.originTooLong
         }
 
         settings.tearline = raw.tearline
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
         if settings.tearline.count > MAX_TEARLINE_LENGTH {
             throw SettingsError.tearlineTooLong
         }

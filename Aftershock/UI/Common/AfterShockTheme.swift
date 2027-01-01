@@ -325,7 +325,37 @@ final class AfterShockNavigationController: UINavigationController, UIGestureRec
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        return viewControllers.count > 1
+        return viewControllers.count > 1 && transitionCoordinator == nil
+    }
+}
+
+extension UIViewController {
+    func presentSafely(_ viewControllerToPresent: UIViewController, animated: Bool = true) {
+        guard isViewLoaded,
+              view.window != nil,
+              presentedViewController == nil,
+              !isBeingDismissed else {
+            return
+        }
+        present(viewControllerToPresent, animated: animated, completion: nil)
+    }
+
+    func configurePopover(
+        for controller: UIViewController,
+        barButtonItem: UIBarButtonItem? = nil,
+        sourceView: UIView? = nil,
+        sourceRect: CGRect? = nil
+    ) {
+        guard let popover = controller.popoverPresentationController else { return }
+        if let item = barButtonItem {
+            popover.barButtonItem = item
+        } else if let sView = sourceView {
+            popover.sourceView = sView
+            popover.sourceRect = sourceRect ?? sView.bounds
+        } else if isViewLoaded {
+            popover.sourceView = view
+            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        }
     }
 }
 

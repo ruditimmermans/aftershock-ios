@@ -16,6 +16,7 @@ public class Logger {
 
     /// Log data storage
     private var data: Queue<LogMessage>
+    private var currentRevision: UInt64 = 0
 
     /// Queue for making Logger thread-safe
     private let accessQueue = DispatchQueue(label: "SynchronizedLoggerAccess")
@@ -42,6 +43,11 @@ public class Logger {
 
     /// Returns a thread-safe snapshot of all messages currently in the log.
     public func snapshot() -> [LogMessage] {
+        return snapshotWithRevision().lines
+    }
+
+    /// Returns a thread-safe snapshot paired with a monotonic revision counter.
+    public func snapshotWithRevision() -> (lines: [LogMessage], revision: UInt64) {
         return accessQueue.sync {
             var items = [LogMessage]()
             let total = data.count
@@ -51,7 +57,7 @@ public class Logger {
                     items.append(msg)
                 }
             }
-            return items
+            return (items, currentRevision)
         }
     }
 
@@ -61,6 +67,7 @@ public class Logger {
             // put message to storage //
             self.data.enqueue(LogMessage(timestamp: Date().timeIntervalSince1970,
                                          message: message))
+            self.currentRevision &+= 1
 
             // drop old messages keeping amount of data within defined capacity
             while self.data.count > Logger.CAPACITY {
@@ -75,6 +82,7 @@ public class Logger {
     public func clear() {
         accessQueue.async {
             self.data.removeAll()
+            self.currentRevision &+= 1
             self.notificationScheduled = false
             self.lastNotificationTime = Date().timeIntervalSinceReferenceDate
             DispatchQueue.main.async {

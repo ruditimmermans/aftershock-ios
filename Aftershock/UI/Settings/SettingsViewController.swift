@@ -214,11 +214,30 @@ final class SettingsViewController: UITableViewController {
     }
 
     @objc private func nodelistStatusChanged() {
-        tableView.reloadSections(IndexSet(integer: Section.nodelist.rawValue), with: .none)
+        guard isViewLoaded else { return }
+        let nodelistSection = Section.nodelist.rawValue
+        let nodelistFields = fields(for: .nodelist)
+        let statusRows = [FieldId.nodelistUpdateNow, FieldId.nodelistBrowse].compactMap { field in
+            nodelistFields.firstIndex(of: field).map { IndexPath(row: $0, section: nodelistSection) }
+        }
+        guard !statusRows.isEmpty, tableView.numberOfSections > nodelistSection else { return }
+        let validRows = statusRows.filter { $0.row < tableView.numberOfRows(inSection: nodelistSection) }
+        if !validRows.isEmpty {
+            tableView.reloadRows(at: validRows, with: .none)
+        } else {
+            tableView.reloadSections(IndexSet(integer: nodelistSection), with: .none)
+        }
     }
 
     @objc private func notificationStatusChanged() {
-        tableView.reloadSections(IndexSet(integer: Section.notifications.rawValue), with: .none)
+        guard isViewLoaded else { return }
+        let notifySection = Section.notifications.rawValue
+        guard tableView.numberOfSections > notifySection,
+              let row = fields(for: .notifications).firstIndex(of: .notificationPermissionStatus),
+              row < tableView.numberOfRows(inSection: notifySection) else {
+            return
+        }
+        tableView.reloadRows(at: [IndexPath(row: row, section: notifySection)], with: .none)
     }
 
     @objc private func saveTapped() {
@@ -255,7 +274,7 @@ final class SettingsViewController: UITableViewController {
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-            present(alert, animated: true, completion: nil)
+            presentSafely(alert, animated: true)
         } catch let error as SettingsHelper.SettingsError {
             let msg = SettingsHelper.getErrorMessage(error: error)
             let alert = UIAlertController(
@@ -264,7 +283,7 @@ final class SettingsViewController: UITableViewController {
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-            present(alert, animated: true, completion: nil)
+            presentSafely(alert, animated: true)
         } catch {
             let alert = UIAlertController(
                 title: NSLocalizedString("Error", comment: ""),
@@ -272,7 +291,7 @@ final class SettingsViewController: UITableViewController {
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-            present(alert, animated: true, completion: nil)
+            presentSafely(alert, animated: true)
         }
     }
 
@@ -291,7 +310,7 @@ final class SettingsViewController: UITableViewController {
             self.applyNotificationPreferencesImmediately()
             self.tableView.reloadData()
         }))
-        present(alert, animated: true, completion: nil)
+        presentSafely(alert, animated: true)
     }
 
     // MARK: - Section Rows Mapping
@@ -584,7 +603,11 @@ final class SettingsViewController: UITableViewController {
         guard let sec = Section(rawValue: indexPath.section) else {
             return UITableViewCell()
         }
-        let field = fields(for: sec)[indexPath.row]
+        let sectionFields = fields(for: sec)
+        guard sectionFields.indices.contains(indexPath.row) else {
+            return UITableViewCell()
+        }
+        let field = sectionFields[indexPath.row]
 
         if let config = textConfig(for: field) {
             if isMultilineField(field) {
@@ -846,7 +869,9 @@ final class SettingsViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         guard let sec = Section(rawValue: indexPath.section) else { return }
-        let field = fields(for: sec)[indexPath.row]
+        let sectionFields = fields(for: sec)
+        guard sectionFields.indices.contains(indexPath.row) else { return }
+        let field = sectionFields[indexPath.row]
 
         switch field {
         case .autoPollTimes:
@@ -897,7 +922,7 @@ final class SettingsViewController: UITableViewController {
             applyNodelistPreferencesImmediately()
             NodelistManager.shared.updateNow(from: draft.nodelistURL) { [weak self] result in
                 guard let self = self else { return }
-                self.tableView.reloadSections(IndexSet(integer: Section.nodelist.rawValue), with: .none)
+                self.nodelistStatusChanged()
                 switch result {
                 case .success(let meta):
                     let alert = UIAlertController(
@@ -910,7 +935,7 @@ final class SettingsViewController: UITableViewController {
                         preferredStyle: .alert
                     )
                     alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-                    self.present(alert, animated: true, completion: nil)
+                    self.presentSafely(alert, animated: true)
                 case .failure(let error):
                     let alert = UIAlertController(
                         title: NSLocalizedString("Nodelist Update Failed", comment: ""),
@@ -918,7 +943,7 @@ final class SettingsViewController: UITableViewController {
                         preferredStyle: .alert
                     )
                     alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-                    self.present(alert, animated: true, completion: nil)
+                    self.presentSafely(alert, animated: true)
                 }
             }
 
@@ -1227,6 +1252,7 @@ private final class SettingsTextViewCell: UITableViewCell, UITextViewDelegate {
         placeholderLabel.isHidden = !current.isEmpty
         onTextChanged?(current)
 
+        guard textView.bounds.width > 0 else { return }
         let fittingSize = textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude))
         let newHeight = max(64.0, ceil(fittingSize.height))
         if abs(newHeight - lastReportedHeight) > 1.0 {
@@ -1314,6 +1340,11 @@ private final class OptionSelectionViewController: UITableViewController {
             cell.textLabel?.textColor = AfterShockTheme.primaryText
             cell.tintColor = AfterShockTheme.accentBlue
         }
+        guard options.indices.contains(indexPath.row) else {
+            cell.textLabel?.text = nil
+            cell.accessoryType = .none
+            return cell
+        }
         let option = options[indexPath.row]
         cell.textLabel?.text = option.title
         cell.accessoryType = (option.value == selectedValue) ? .checkmark : .none
@@ -1321,6 +1352,8 @@ private final class OptionSelectionViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        guard options.indices.contains(indexPath.row) else { return }
         let chosen = options[indexPath.row]
         selectedValue = chosen.value
         onSelect(chosen.value)

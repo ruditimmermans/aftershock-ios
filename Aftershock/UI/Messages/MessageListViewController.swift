@@ -288,11 +288,14 @@ final class MessageListViewController: UITableViewController {
         }))
         if !messages.isEmpty {
             sheet.addAction(UIAlertAction(title: NSLocalizedString("Go to Top", comment: ""), style: .default, handler: { [weak self] _ in
-                self?.tableView.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: true)
+                guard let self = self, self.tableView.numberOfRows(inSection: 0) > 0 else { return }
+                self.tableView.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: true)
             }))
             sheet.addAction(UIAlertAction(title: NSLocalizedString("Go to Bottom", comment: ""), style: .default, handler: { [weak self] _ in
-                guard let self = self, !self.messages.isEmpty else { return }
-                self.tableView.scrollToRow(at: IndexPath(row: self.messages.count - 1, section: 0), at: .bottom, animated: true)
+                guard let self = self else { return }
+                let rows = self.tableView.numberOfRows(inSection: 0)
+                guard rows > 0 else { return }
+                self.tableView.scrollToRow(at: IndexPath(row: rows - 1, section: 0), at: .bottom, animated: true)
             }))
         }
         if isNetmailFolder {
@@ -312,10 +315,8 @@ final class MessageListViewController: UITableViewController {
         }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        if let popover = sheet.popoverPresentationController {
-            popover.barButtonItem = navigationItem.rightBarButtonItems?.first
-        }
-        present(sheet, animated: true, completion: nil)
+        configurePopover(for: sheet, barButtonItem: navigationItem.rightBarButtonItems?.first)
+        presentSafely(sheet)
     }
 
     // MARK: - UITableViewDataSource & Delegate
@@ -326,25 +327,28 @@ final class MessageListViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: MessageListCell.reuseIdentifier, for: indexPath) as! MessageListCell
-        let msg = messages[indexPath.row]
-        cell.configure(
-            message: msg,
-            number: indexPath.row + 1,
-            isNetmailFolder: isNetmailFolder,
-            isDuplicatesFolder: isDuplicates,
-            baseFontSize: cachedFontSize
-        )
+        if indexPath.row >= 0 && indexPath.row < messages.count {
+            let msg = messages[indexPath.row]
+            cell.configure(
+                message: msg,
+                number: indexPath.row + 1,
+                isNetmailFolder: isNetmailFolder,
+                isDuplicatesFolder: isDuplicates,
+                baseFontSize: cachedFontSize
+            )
+        }
         return cell
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        guard indexPath.row >= 0 && indexPath.row < messages.count else { return }
         let detailVC = MessageDetailViewController(messages: messages, initialIndex: indexPath.row)
         navigationController?.pushViewController(detailVC, animated: true)
     }
 
     override func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        if editingStyle == .delete {
+        if editingStyle == .delete, indexPath.row >= 0 && indexPath.row < messages.count {
             let msg = messages[indexPath.row]
             MailStorage.shared.deleteMessage(id: msg.id, inArea: areaTag)
             reloadMessages()
