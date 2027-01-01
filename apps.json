@@ -21,6 +21,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "2.4",
+          "buildVersion": "17",
+          "date": "2027-01-01T08:01:44Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v2.4** (build 17).\n\n- **Tag**: `v2.4`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `ff9dd1f`\n\n## What's Changed\n* v2.4: Harden stability across Binkp, storage, and UI and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/21\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.3...v2.4",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.4/Aftershock-2.4-unsigned.ipa",
+          "size": 17169986,
+          "sha256": "494d07da7ed10042ae6a880b79978ac94a5e8b274b3eca6844e72beacf1f3f24",
+          "minOSVersion": "12.0"
+        },
+        {
           "version": "2.3",
           "buildVersion": "16",
           "date": "2027-01-01T04:35:02Z",
@@ -175,6 +185,16 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "2.4",
+              "buildVersion": "17",
+              "date": "2027-01-01T08:01:44Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v2.4** (build 17).\n\n- **Tag**: `v2.4`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `ff9dd1f`\n\n## What's Changed\n* v2.4: Harden stability across Binkp, storage, and UI and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/21\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.3...v2.4",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.4/Aftershock-2.4-unsigned.ipa",
+              "size": 17169986,
+              "sha256": "494d07da7ed10042ae6a880b79978ac94a5e8b274b3eca6844e72beacf1f3f24",
+              "minOSVersion": "12.0"
+            },
             {
               "version": "2.3",
               "buildVersion": "16",
