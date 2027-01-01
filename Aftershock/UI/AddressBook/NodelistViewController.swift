@@ -350,7 +350,7 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
                     preferredStyle: .alert
                 )
                 alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-                self.present(alert, animated: true, completion: nil)
+                self.presentSafely(alert, animated: true)
             case .failure(let error):
                 self.updateStatusBanner()
                 self.updateEmptyState()
@@ -360,7 +360,7 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
                     preferredStyle: .alert
                 )
                 alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-                self.present(alert, animated: true, completion: nil)
+                self.presentSafely(alert, animated: true)
             }
         }
     }
@@ -398,7 +398,7 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
                 initialRecipient: entry.toAddressBookEntry()
             )
             let nav = AfterShockNavigationController(rootViewController: composeVC)
-            self?.present(nav, animated: true, completion: nil)
+            self?.presentSafely(nav, animated: true)
         }))
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Save to Address Book", comment: ""), style: .default, handler: { [weak self] _ in
             do {
@@ -414,7 +414,7 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
                     preferredStyle: .alert
                 )
                 confirm.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-                self?.present(confirm, animated: true, completion: nil)
+                self?.presentSafely(confirm, animated: true)
             } catch {
                 let errAlert = UIAlertController(
                     title: NSLocalizedString("Error", comment: ""),
@@ -422,7 +422,7 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
                     preferredStyle: .alert
                 )
                 errAlert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-                self?.present(errAlert, animated: true, completion: nil)
+                self?.presentSafely(errAlert, animated: true)
             }
         }))
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Copy FTN Address", comment: ""), style: .default, handler: { _ in
@@ -430,11 +430,8 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
         }))
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        if let popover = sheet.popoverPresentationController, let cell = tableView.cellForRow(at: indexPath) {
-            popover.sourceView = cell
-            popover.sourceRect = cell.bounds
-        }
-        present(sheet, animated: true, completion: nil)
+        configurePopover(for: sheet, sourceView: tableView.cellForRow(at: indexPath))
+        presentSafely(sheet, animated: true)
     }
 
     // MARK: - UISearchResultsUpdating
@@ -465,6 +462,12 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
             cell.accessoryType = isSelectionMode ? .none : .disclosureIndicator
         }
 
+        guard displayedEntries.indices.contains(indexPath.row) else {
+            cell.textLabel?.text = nil
+            cell.detailTextLabel?.text = nil
+            return cell
+        }
+
         let entry = displayedEntries[indexPath.row]
         cell.textLabel?.text = "\(entry.displaySysop) — \(entry.address)"
         cell.textLabel?.textColor = entry.isDownOrHold ? AfterShockTheme.secondaryText : AfterShockTheme.primaryText
@@ -485,10 +488,14 @@ final class NodelistViewController: UITableViewController, UISearchResultsUpdati
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        guard displayedEntries.indices.contains(indexPath.row) else { return }
         let entry = displayedEntries[indexPath.row]
 
         switch mode {
         case .select(_, let onSelect):
+            if searchController.isActive {
+                searchController.isActive = false
+            }
             onSelect(entry)
             let presenter = navigationController?.presentingViewController ?? presentingViewController
             if let presenter = presenter {

@@ -313,9 +313,13 @@ public class PacketProcessor {
     /// Formats the FidoNet tearline (`--- ...`) from settings (falling back to AfterShock/iOS version).
     public static func formattedTearline(
         tearlineSetting: String?,
-        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.3"
+        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.4"
     ) -> String {
-        let trimmed = (tearlineSetting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let singleLine = (tearlineSetting ?? "")
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+        let trimmed = singleLine.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             return "--- AfterShock/iOS \(version)"
         }
@@ -328,11 +332,19 @@ public class PacketProcessor {
         stationName: String?,
         address: FTNAddress?
     ) -> String {
-        let trimmedOrigin = (originSetting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanOrigin = (originSetting ?? "")
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+        let trimmedOrigin = cleanOrigin.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedOrigin.hasPrefix(" * Origin:") {
             return trimmedOrigin
         }
-        let trimmedStation = (stationName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanStation = (stationName ?? "")
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+        let trimmedStation = cleanStation.trimmingCharacters(in: .whitespacesAndNewlines)
         let originText: String
         if !trimmedOrigin.isEmpty {
             originText = trimmedOrigin
@@ -376,7 +388,7 @@ public class PacketProcessor {
         let serialHex = PacketProcessor.nextMsgIdSerialHex()
         let msgId = "\(origAddress.string4D) \(serialHex)"
 
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.3"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.4"
         let pidKludge = "PID: AfterShock/iOS \(version)"
         let tzutcKludge = "TZUTC: \(FidoPacket.formatTZUTC(for: now))"
 

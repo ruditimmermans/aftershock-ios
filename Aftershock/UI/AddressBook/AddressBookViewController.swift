@@ -225,7 +225,7 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
             }
         }
         let nav = AfterShockNavigationController(rootViewController: editor)
-        present(nav, animated: true, completion: nil)
+        presentSafely(nav, animated: true)
     }
 
     @objc private func addConfiguredBossTapped() {
@@ -236,7 +236,7 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-            present(alert, animated: true, completion: nil)
+            presentSafely(alert, animated: true)
             return
         }
 
@@ -248,7 +248,7 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
             self?.reloadEntries()
         }
         let nav = AfterShockNavigationController(rootViewController: editor)
-        present(nav, animated: true, completion: nil)
+        presentSafely(nav, animated: true)
     }
 
     private func presentActions(for entry: AddressBookEntry, at indexPath: IndexPath) {
@@ -264,14 +264,14 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
                 initialRecipient: entry
             )
             let nav = AfterShockNavigationController(rootViewController: composeVC)
-            self?.present(nav, animated: true, completion: nil)
+            self?.presentSafely(nav, animated: true)
         }))
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Edit Contact", comment: ""), style: .default, handler: { [weak self] _ in
             let editor = AddressBookEntryEditorViewController(entry: entry) { _ in
                 self?.reloadEntries()
             }
             let nav = AfterShockNavigationController(rootViewController: editor)
-            self?.present(nav, animated: true, completion: nil)
+            self?.presentSafely(nav, animated: true)
         }))
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Copy FTN Address", comment: ""), style: .default, handler: { _ in
             UIPasteboard.general.string = entry.displayAddress
@@ -282,11 +282,8 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
         }))
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        if let popover = sheet.popoverPresentationController, let cell = tableView.cellForRow(at: indexPath) {
-            popover.sourceView = cell
-            popover.sourceRect = cell.bounds
-        }
-        present(sheet, animated: true, completion: nil)
+        configurePopover(for: sheet, sourceView: tableView.cellForRow(at: indexPath))
+        presentSafely(sheet, animated: true)
     }
 
     // MARK: - UISearchResultsUpdating
@@ -326,6 +323,12 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
             cell.accessoryType = isSelectionMode ? .none : .disclosureIndicator
         }
 
+        guard filteredEntries.indices.contains(indexPath.row) else {
+            cell.textLabel?.text = nil
+            cell.detailTextLabel?.text = nil
+            return cell
+        }
+
         let entry = filteredEntries[indexPath.row]
 
         let parsed = entry.parsedAddress
@@ -350,10 +353,14 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
 
+        guard filteredEntries.indices.contains(indexPath.row) else { return }
         let entry = filteredEntries[indexPath.row]
 
         switch mode {
         case .select(let onSelect):
+            if searchController.isActive {
+                searchController.isActive = false
+            }
             onSelect(entry)
             let presenter = navigationController?.presentingViewController ?? presentingViewController
             if let presenter = presenter {
@@ -367,11 +374,11 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
     }
 
     override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        return !isSelectionMode
+        return !isSelectionMode && filteredEntries.indices.contains(indexPath.row)
     }
 
     override func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        if editingStyle == .delete {
+        if editingStyle == .delete, filteredEntries.indices.contains(indexPath.row) {
             let entry = filteredEntries[indexPath.row]
             AddressBookStorage.shared.delete(id: entry.id)
             reloadEntries()

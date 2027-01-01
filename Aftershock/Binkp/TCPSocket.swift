@@ -104,8 +104,8 @@ public final class BinkpTCPSocket: BinkpTransport {
         return "errno \(code)"
     }
 
-    private func remainingMilliseconds(until deadline: Date) -> Int32 {
-        let remainingSec = deadline.timeIntervalSinceNow
+    private func remainingMilliseconds(untilUptime deadline: TimeInterval) -> Int32 {
+        let remainingSec = deadline - ProcessInfo.processInfo.systemUptime
         if !remainingSec.isFinite || remainingSec <= 0 {
             return 0
         }
@@ -117,6 +117,16 @@ public final class BinkpTCPSocket: BinkpTransport {
     }
 
     public func connect(host: String, port: Int, timeout: TimeInterval) throws {
+        let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedHost.isEmpty, (1...65535).contains(port) else {
+            throw BinkpTransportError.connectionFailed(
+                host: host,
+                port: port,
+                details: NSLocalizedString("unable to establish TCP connection", comment: "")
+            )
+        }
+
+        close()
         lock.lock()
         cancelledFlag = false
         lock.unlock()
@@ -131,7 +141,7 @@ public final class BinkpTCPSocket: BinkpTransport {
         hints.ai_protocol = Int32(IPPROTO_TCP)
 
         var res: UnsafeMutablePointer<addrinfo>?
-        let status = getaddrinfo(host, String(port), &hints, &res)
+        let status = getaddrinfo(trimmedHost, String(port), &hints, &res)
         guard status == 0, let addrList = res else {
             let errText: String
             if let gaiPtr = gai_strerror(status) {
@@ -139,7 +149,7 @@ public final class BinkpTCPSocket: BinkpTransport {
             } else {
                 errText = "status \(status)"
             }
-            throw BinkpTransportError.dnsResolutionFailed(host: host, details: errText)
+            throw BinkpTransportError.dnsResolutionFailed(host: trimmedHost, details: errText)
         }
         defer { freeaddrinfo(addrList) }
 
@@ -171,40 +181,50 @@ public final class BinkpTCPSocket: BinkpTransport {
             }
 
             let connectRes = DarwinConnect(sock, current.pointee.ai_addr, current.pointee.ai_addrlen)
+            let connectErr = errno
             var connected = false
 
             if connectRes == 0 {
                 connected = true
-            } else if errno == EINPROGRESS {
-                let deadline = Date().addingTimeInterval(max(1.0, timeout))
+            } else if connectErr == EINPROGRESS {
+                let deadline = ProcessInfo.processInfo.systemUptime + max(1.0, timeout)
                 while true {
                     if isCancelled {
                         _ = DarwinClose(sock)
                         throw BinkpTransportError.cancelled
                     }
-                    let remainingMs = remainingMilliseconds(until: deadline)
+                    let remainingMs = remainingMilliseconds(untilUptime: deadline)
                     if remainingMs == 0 {
                         lastErr = NSLocalizedString("timed out", comment: "")
                         break
                     }
                     var pfd = pollfd(fd: sock, events: Int16(POLLOUT), revents: 0)
                     let pollRes = DarwinPoll(&pfd, 1, min(remainingMs, 250))
+                    let pollErr = errno
                     if pollRes > 0 {
+                        if (pfd.revents & Int16(POLLNVAL)) != 0 {
+                            lastErr = NSLocalizedString("unable to establish TCP connection", comment: "")
+                            break
+                        }
                         var soError: Int32 = 0
                         var len = socklen_t(MemoryLayout<Int32>.size)
-                        if getsockopt(sock, SOL_SOCKET, SO_ERROR, &soError, &len) == 0 && soError == 0 {
-                            connected = true
+                        if getsockopt(sock, SOL_SOCKET, SO_ERROR, &soError, &len) == 0 {
+                            if soError == 0 {
+                                connected = true
+                            } else {
+                                lastErr = errnoString(soError)
+                            }
                         } else {
-                            lastErr = errnoString(soError)
+                            lastErr = errnoString(errno)
                         }
                         break
-                    } else if pollRes < 0 && errno != EINTR {
-                        lastErr = errnoString(errno)
+                    } else if pollRes < 0 && pollErr != EINTR {
+                        lastErr = errnoString(pollErr)
                         break
                     }
                 }
             } else {
-                lastErr = errnoString(errno)
+                lastErr = errnoString(connectErr)
             }
 
             if connected {
@@ -227,7 +247,7 @@ public final class BinkpTCPSocket: BinkpTransport {
             ptr = current.pointee.ai_next
         }
 
-        throw BinkpTransportError.connectionFailed(host: host, port: port, details: lastErr)
+        throw BinkpTransportError.connectionFailed(host: trimmedHost, port: port, details: lastErr)
     }
 
     public func hasReadableData(timeoutMs: Int32) throws -> Bool {
@@ -237,10 +257,11 @@ public final class BinkpTCPSocket: BinkpTransport {
 
         var pfd = pollfd(fd: sock, events: Int16(POLLIN), revents: 0)
         let res = DarwinPoll(&pfd, 1, timeoutMs)
+        let pollErr = errno
         if res < 0 {
-            if errno == EINTR { return false }
+            if pollErr == EINTR { return false }
             if isCancelled { throw BinkpTransportError.cancelled }
-            throw BinkpTransportError.ioError(errnoString(errno))
+            throw BinkpTransportError.ioError(errnoString(pollErr))
         }
         if (pfd.revents & Int16(POLLNVAL)) != 0 {
             throw BinkpTransportError.connectionClosed
@@ -274,7 +295,7 @@ public final class BinkpTCPSocket: BinkpTransport {
     }
 
     private func writeAll(_ data: Data, timeout: TimeInterval) throws {
-        let deadline = Date().addingTimeInterval(max(1.0, timeout))
+        let deadline = ProcessInfo.processInfo.systemUptime + max(1.0, timeout)
         var totalSent = 0
 
         try data.withUnsafeBytes { rawPtr in
@@ -285,19 +306,20 @@ public final class BinkpTCPSocket: BinkpTransport {
                 let sock = currentSocket()
                 guard sock >= 0 else { throw BinkpTransportError.connectionClosed }
 
-                let remainingMs = remainingMilliseconds(until: deadline)
+                let remainingMs = remainingMilliseconds(untilUptime: deadline)
                 if remainingMs == 0 {
                     throw BinkpTransportError.timeout
                 }
 
                 var pfd = pollfd(fd: sock, events: Int16(POLLOUT), revents: 0)
                 let pollRes = DarwinPoll(&pfd, 1, min(remainingMs, 250))
+                let pollErr = errno
                 if pollRes == 0 {
                     continue
                 } else if pollRes < 0 {
-                    if errno == EINTR { continue }
+                    if pollErr == EINTR { continue }
                     if isCancelled { throw BinkpTransportError.cancelled }
-                    throw BinkpTransportError.ioError(errnoString(errno))
+                    throw BinkpTransportError.ioError(errnoString(pollErr))
                 }
                 if (pfd.revents & Int16(POLLNVAL)) != 0 {
                     throw BinkpTransportError.connectionClosed
@@ -310,14 +332,15 @@ public final class BinkpTCPSocket: BinkpTransport {
                 #endif
 
                 let sent = DarwinSend(sock, base.advanced(by: totalSent), data.count - totalSent, flags)
+                let sendErr = errno
                 if sent > 0 {
                     totalSent += sent
                 } else if sent == 0 {
                     throw BinkpTransportError.connectionClosed
                 } else {
-                    if errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK { continue }
+                    if sendErr == EINTR || sendErr == EAGAIN || sendErr == EWOULDBLOCK { continue }
                     if isCancelled { throw BinkpTransportError.cancelled }
-                    throw BinkpTransportError.ioError(errnoString(errno))
+                    throw BinkpTransportError.ioError(errnoString(sendErr))
                 }
             }
         }
@@ -325,7 +348,7 @@ public final class BinkpTCPSocket: BinkpTransport {
 
     private func readExact(count: Int, timeout: TimeInterval) throws -> Data {
         if count == 0 { return Data() }
-        let deadline = Date().addingTimeInterval(max(1.0, timeout))
+        let deadline = ProcessInfo.processInfo.systemUptime + max(1.0, timeout)
         var buffer = [UInt8](repeating: 0, count: count)
         var totalRead = 0
 
@@ -334,19 +357,20 @@ public final class BinkpTCPSocket: BinkpTransport {
             let sock = currentSocket()
             guard sock >= 0 else { throw BinkpTransportError.connectionClosed }
 
-            let remainingMs = remainingMilliseconds(until: deadline)
+            let remainingMs = remainingMilliseconds(untilUptime: deadline)
             if remainingMs == 0 {
                 throw BinkpTransportError.timeout
             }
 
             var pfd = pollfd(fd: sock, events: Int16(POLLIN), revents: 0)
             let pollRes = DarwinPoll(&pfd, 1, min(remainingMs, 250))
+            let pollErr = errno
             if pollRes == 0 {
                 continue
             } else if pollRes < 0 {
-                if errno == EINTR { continue }
+                if pollErr == EINTR { continue }
                 if isCancelled { throw BinkpTransportError.cancelled }
-                throw BinkpTransportError.ioError(errnoString(errno))
+                throw BinkpTransportError.ioError(errnoString(pollErr))
             }
             if (pfd.revents & Int16(POLLNVAL)) != 0 {
                 throw BinkpTransportError.connectionClosed
@@ -356,15 +380,16 @@ public final class BinkpTCPSocket: BinkpTransport {
                 guard let base = rawPtr.baseAddress else { return -1 }
                 return DarwinRecv(sock, base.advanced(by: totalRead), count - totalRead, 0)
             }
+            let recvErr = errno
 
             if received > 0 {
                 totalRead += received
             } else if received == 0 {
                 throw BinkpTransportError.connectionClosed
             } else {
-                if errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK { continue }
+                if recvErr == EINTR || recvErr == EAGAIN || recvErr == EWOULDBLOCK { continue }
                 if isCancelled { throw BinkpTransportError.cancelled }
-                throw BinkpTransportError.ioError(errnoString(errno))
+                throw BinkpTransportError.ioError(errnoString(recvErr))
             }
         }
 

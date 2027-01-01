@@ -185,7 +185,7 @@ public final class BinkpClient {
     // MARK: - Handshake Helpers
 
     private func sendLocalIntroduction(timeout: TimeInterval) throws {
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.3"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.4"
         let rfcDate = BinkpClient.formatBinkpTime(Date())
 
         try transport.writeFrame(.command(.mNul, "SYS \(settings.stationName)"), timeout: timeout)
@@ -344,7 +344,8 @@ public final class BinkpClient {
             // 2. Start next outbound file if idle
             if activeOutbound == nil && !outboundQueue.isEmpty {
                 let nextURL = outboundQueue.removeFirst()
-                if let fileData = try? Data(contentsOf: nextURL) {
+                do {
+                    let fileData = try Data(contentsOf: nextURL)
                     let attrs = try? FileManager.default.attributesOfItem(atPath: nextURL.path)
                     let modDate = (attrs?[.modificationDate] as? Date) ?? Date()
                     let mtime = Int64(modDate.timeIntervalSince1970)
@@ -362,6 +363,8 @@ public final class BinkpClient {
                         headerSent: false,
                         dataCompleted: false
                     )
+                } catch {
+                    logger(String(format: NSLocalizedString("File error: %@", comment: ""), error.localizedDescription))
                 }
             }
 
@@ -416,8 +419,14 @@ public final class BinkpClient {
                     try transport.writeFrame(.command(.mEob, ""), timeout: timeout)
                     localEOBCount += 1
                 }
-                // Wait briefly for remote's second EOB or socket close
-                if (try? transport.hasReadableData(timeoutMs: 1000)) == true {
+                // Wait briefly for remote's second EOB or socket close, without swallowing user cancellation
+                let hasMore: Bool
+                do {
+                    hasMore = try transport.hasReadableData(timeoutMs: 1000)
+                } catch BinkpTransportError.connectionClosed {
+                    break
+                }
+                if hasMore {
                     let shouldBreak = try processOneIncomingFrame(
                         timeout: timeout,
                         activeOutbound: &activeOutbound,
@@ -510,8 +519,13 @@ public final class BinkpClient {
             }
 
             let tempURL = storage.temporaryInboundURL(for: info.filename)
-            guard FileManager.default.createFile(atPath: tempURL.path, contents: nil, attributes: nil),
-                  let handle = try? FileHandle(forWritingTo: tempURL) else {
+            guard FileManager.default.createFile(atPath: tempURL.path, contents: nil, attributes: nil) else {
+                throw BinkpSessionError.fileIOError(
+                    String(format: NSLocalizedString("Cannot open temporary file for %@", comment: ""), info.filename)
+                )
+            }
+            guard let handle = try? FileHandle(forWritingTo: tempURL) else {
+                try? FileManager.default.removeItem(at: tempURL)
                 throw BinkpSessionError.fileIOError(
                     String(format: NSLocalizedString("Cannot open temporary file for %@", comment: ""), info.filename)
                 )
@@ -564,12 +578,15 @@ public final class BinkpClient {
 
         case .command(.mSkip, let args):
             if let out = activeOutbound {
-                logger(String(
-                    format: NSLocalizedString("Binkp: boss skipped %@ (%@); keeping in outbox", comment: ""),
-                    out.info.filename,
-                    args
-                ))
-                activeOutbound = nil
+                let skipInfo = BinkpFileInfo.parse(args)
+                if skipInfo == nil || skipInfo?.filename == out.info.filename {
+                    logger(String(
+                        format: NSLocalizedString("Binkp: boss skipped %@ (%@); keeping in outbox", comment: ""),
+                        out.info.filename,
+                        args
+                    ))
+                    activeOutbound = nil
+                }
             }
 
         case .command(.mGet, let args):

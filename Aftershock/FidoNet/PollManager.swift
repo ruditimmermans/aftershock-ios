@@ -13,6 +13,17 @@ public enum PollState: Equatable {
     case tossing
 }
 
+public enum PollManagerError: Error, LocalizedError, Equatable {
+    case alreadyInProgress
+
+    public var errorDescription: String? {
+        switch self {
+        case .alreadyInProgress:
+            return NSLocalizedString("Poll/toss already in progress", comment: "")
+        }
+    }
+}
+
 public final class PollManager {
 
     public static let shared = PollManager()
@@ -41,6 +52,11 @@ public final class PollManager {
         if _state != .idle {
             stateLock.unlock()
             Logger.instance.log(message: NSLocalizedString("Poll/toss already in progress", comment: ""))
+            if let completion = completion {
+                DispatchQueue.main.async {
+                    completion(.failure(PollManagerError.alreadyInProgress))
+                }
+            }
             return
         }
         _state = .polling
@@ -130,6 +146,11 @@ public final class PollManager {
         if _state != .idle {
             stateLock.unlock()
             Logger.instance.log(message: NSLocalizedString("Poll/toss already in progress", comment: ""))
+            if let completion = completion {
+                DispatchQueue.main.async {
+                    completion(PacketProcessingSummary())
+                }
+            }
             return
         }
         _state = .tossing
@@ -143,6 +164,54 @@ public final class PollManager {
             self.setState(.idle)
             DispatchQueue.main.async {
                 completion?(summary)
+            }
+        }
+    }
+
+    /// Imports an external `.pkt` or mail bundle and tosses it serially on the spool queue
+    /// so it cannot race with an active Binkp poll or toss operation.
+    public func importAndToss(
+        fileURL: URL,
+        completion: ((Result<PacketProcessingSummary, Error>) -> Void)? = nil
+    ) {
+        stateLock.lock()
+        if _state != .idle {
+            stateLock.unlock()
+            Logger.instance.log(message: NSLocalizedString("Poll/toss already in progress", comment: ""))
+            if let completion = completion {
+                DispatchQueue.main.async {
+                    completion(.failure(PollManagerError.alreadyInProgress))
+                }
+            }
+            return
+        }
+        _state = .tossing
+        stateLock.unlock()
+        notifyStateChanged()
+
+        workQueue.async { [weak self] in
+            guard let self = self else { return }
+            let didStartScoped = fileURL.startAccessingSecurityScopedResource()
+            defer {
+                if didStartScoped {
+                    fileURL.stopAccessingSecurityScopedResource()
+                }
+            }
+            do {
+                let processor = PacketProcessor(storage: .shared)
+                let summary = try processor.importAndToss(
+                    fileURL: fileURL,
+                    settings: GlobalSettings.instance.settings
+                )
+                self.setState(.idle)
+                DispatchQueue.main.async {
+                    completion?(.success(summary))
+                }
+            } catch {
+                self.setState(.idle)
+                DispatchQueue.main.async {
+                    completion?(.failure(error))
+                }
             }
         }
     }

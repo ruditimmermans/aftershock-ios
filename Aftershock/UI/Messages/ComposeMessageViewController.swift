@@ -1001,6 +1001,7 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        guard suggestionSections.indices.contains(section) else { return 0 }
         return suggestionSections[section].items.count
     }
 
@@ -1009,6 +1010,7 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
     }
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard suggestionSections.indices.contains(section) else { return nil }
         let header = UIView()
         header.backgroundColor = AfterShockTheme.actionBarBackground
 
@@ -1053,6 +1055,13 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
             cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
         }
 
+        guard suggestionSections.indices.contains(indexPath.section),
+              suggestionSections[indexPath.section].items.indices.contains(indexPath.row) else {
+            cell.textLabel?.text = nil
+            cell.detailTextLabel?.text = nil
+            return cell
+        }
+
         let suggestion = suggestionSections[indexPath.section].items[indexPath.row]
         cell.textLabel?.text = "\(suggestion.name) — \(suggestion.address)"
         cell.textLabel?.textColor = suggestion.isDownOrHold
@@ -1081,7 +1090,7 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
             self?.applySelectedRecipient(name: entry.name, address: entry.displayAddress)
         }))
         let nav = AfterShockNavigationController(rootViewController: picker)
-        present(nav, animated: true, completion: nil)
+        presentSafely(nav, animated: true)
     }
 
     @objc private func openNodelistTapped() {
@@ -1095,7 +1104,7 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
             self?.applySelectedRecipient(name: entry.displaySysop, address: entry.address)
         }))
         let nav = AfterShockNavigationController(rootViewController: picker)
-        present(nav, animated: true, completion: nil)
+        presentSafely(nav, animated: true)
     }
 
     @objc private func cancelTapped() {
@@ -1123,16 +1132,26 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
         bodyTextView.contentInset.bottom = 0
         bodyTextView.scrollIndicatorInsets.bottom = 0
 
+        guard isViewLoaded, view.window != nil else { return }
+
         let duration = (userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
         let curveRaw = (userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
         let options = UIView.AnimationOptions(rawValue: curveRaw << 16)
 
-        UIView.animate(withDuration: duration, delay: 0, options: options, animations: {
-            self.view.layoutIfNeeded()
-        }, completion: { _ in
-            if self.bodyTextView.isFirstResponder {
-                self.bodyTextView.scrollRangeToVisible(self.bodyTextView.selectedRange)
+        UIView.animate(withDuration: duration, delay: 0, options: options, animations: { [weak self] in
+            self?.view.layoutIfNeeded()
+        }, completion: { [weak self] _ in
+            guard let self = self,
+                  self.isViewLoaded,
+                  self.view.window != nil,
+                  self.bodyTextView.isFirstResponder else {
+                return
             }
+            let textLen = (self.bodyTextView.text as NSString?)?.length ?? 0
+            let sel = self.bodyTextView.selectedRange
+            let loc = max(0, min(sel.location, textLen))
+            let len = max(0, min(sel.length, textLen - loc))
+            self.bodyTextView.scrollRangeToVisible(NSRange(location: loc, length: len))
         })
     }
 
@@ -1211,7 +1230,7 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
                     PollManager.shared.startPoll()
                 }
             }))
-            present(alert, animated: true, completion: nil)
+            presentSafely(alert, animated: true)
         } catch {
             showError(error.localizedDescription)
         }
@@ -1220,6 +1239,6 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
     private func showError(_ message: String) {
         let alert = UIAlertController(title: NSLocalizedString("Cannot Pack Message", comment: ""), message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-        present(alert, animated: true, completion: nil)
+        presentSafely(alert, animated: true)
     }
 }

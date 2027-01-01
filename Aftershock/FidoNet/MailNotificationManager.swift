@@ -115,6 +115,7 @@ public final class MailNotificationManager: NSObject, UNUserNotificationCenterDe
     }
 
     private let stateLock = NSLock()
+    private let badgeUpdateQueue = DispatchQueue(label: "com.asvcorp.Aftershock.BadgeUpdate", qos: .utility)
     private var isConfigured = false
     private var onNotificationTapped: ((MailNotificationTarget) -> Void)?
     private var pendingTarget: MailNotificationTarget?
@@ -533,6 +534,7 @@ public final class MailNotificationManager: NSObject, UNUserNotificationCenterDe
             }
 
             guard canDeliver else {
+                self?.applyBadgeCount(badgeCount)
                 if status == .denied {
                     Logger.instance.log(message: NSLocalizedString("Notifications: skipped alert (disabled in iOS Settings)", comment: ""))
                 }
@@ -658,7 +660,7 @@ public final class MailNotificationManager: NSObject, UNUserNotificationCenterDe
     }
 
     @objc private func handleStorageOrSettingsChanged() {
-        DispatchQueue.global(qos: .utility).async { [weak self] in
+        badgeUpdateQueue.async { [weak self] in
             self?.updateApplicationBadge()
         }
     }

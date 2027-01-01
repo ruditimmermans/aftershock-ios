@@ -63,11 +63,14 @@ final class ScheduledPollTimesViewController: UITableViewController {
     }
 
     private func editTime(at index: Int) {
+        guard index >= 0 && index < times.count else { return }
         let existing = times[index]
         let pickerVC = PollTimePickerViewController(initialTime: existing) { [weak self] chosen in
             guard let self = self else { return }
             var updated = self.times
-            updated.remove(at: index)
+            if index < updated.count {
+                updated.remove(at: index)
+            }
             updated.append(chosen)
             self.times = Array(Set(updated)).sorted()
             self.notifyAndReload()
@@ -136,7 +139,7 @@ final class ScheduledPollTimesViewController: UITableViewController {
                 selectedBg.backgroundColor = AfterShockTheme.cellSelected
                 cell.selectedBackgroundView = selectedBg
             }
-            if times.isEmpty {
+            if times.isEmpty || indexPath.row >= times.count {
                 cell.textLabel?.text = NSLocalizedString("No poll times configured", comment: "")
                 cell.textLabel?.textColor = AfterShockTheme.secondaryText
                 cell.textLabel?.font = UIFont.systemFont(ofSize: 16)
@@ -185,7 +188,7 @@ final class ScheduledPollTimesViewController: UITableViewController {
 
         switch sec {
         case .times:
-            guard !times.isEmpty else { return }
+            guard indexPath.row >= 0 && indexPath.row < times.count else { return }
             editTime(at: indexPath.row)
         case .presets:
             switch indexPath.row {
@@ -200,11 +203,11 @@ final class ScheduledPollTimesViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        return indexPath.section == Section.times.rawValue && !times.isEmpty
+        return indexPath.section == Section.times.rawValue && indexPath.row < times.count
     }
 
     override func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        if editingStyle == .delete && indexPath.section == Section.times.rawValue && !times.isEmpty {
+        if editingStyle == .delete && indexPath.section == Section.times.rawValue && indexPath.row < times.count {
             times.remove(at: indexPath.row)
             notifyAndReload()
         }
@@ -275,8 +278,9 @@ private final class PollTimePickerViewController: UIViewController {
     @objc private func doneTapped() {
         let comps = Calendar.current.dateComponents([.hour, .minute], from: datePicker.date)
         if let selected = ScheduledPollTime(hour: comps.hour ?? 8, minute: comps.minute ?? 0) {
-            dismiss(animated: true) { [weak self] in
-                self?.onSelect(selected)
+            let callback = self.onSelect
+            dismiss(animated: true) {
+                callback(selected)
             }
         } else {
             dismiss(animated: true, completion: nil)

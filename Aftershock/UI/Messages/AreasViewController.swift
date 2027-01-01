@@ -189,16 +189,15 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
         }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        if let popover = sheet.popoverPresentationController {
-            popover.barButtonItem = navigationItem.rightBarButtonItem
-        }
-        present(sheet, animated: true, completion: nil)
+        configurePopover(for: sheet, barButtonItem: navigationItem.rightBarButtonItem)
+        presentSafely(sheet)
     }
 
     @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
         guard recognizer.state == .began else { return }
         let point = recognizer.location(in: tableView)
         guard let indexPath = tableView.indexPathForRow(at: point),
+              indexPath.row >= 0,
               indexPath.row < echoAreas.count else { return }
 
         let area = echoAreas[indexPath.row]
@@ -229,11 +228,16 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
         }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        if let popover = sheet.popoverPresentationController, let cell = tableView.cellForRow(at: indexPath) {
-            popover.sourceView = cell
-            popover.sourceRect = cell.bounds
+        if let cell = tableView.cellForRow(at: indexPath) {
+            configurePopover(for: sheet, sourceView: cell, sourceRect: cell.bounds)
+        } else {
+            configurePopover(
+                for: sheet,
+                sourceView: tableView,
+                sourceRect: CGRect(x: point.x, y: point.y, width: 1, height: 1)
+            )
         }
-        present(sheet, animated: true, completion: nil)
+        presentSafely(sheet)
     }
 
     private func confirmDeleteAllDuplicates(count: Int) {
@@ -250,12 +254,13 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
             MailStorage.shared.deleteAllMessages(inArea: MailStorage.duplicateEchomailTag)
             self?.reloadAreas()
         }))
-        present(alert, animated: true, completion: nil)
+        presentSafely(alert)
     }
 
     private func pollUplink() {
         PollManager.shared.startPoll { [weak self] result in
-            self?.reloadAreas()
+            guard let self = self else { return }
+            self.reloadAreas()
             if case .failure(let error) = result {
                 let message: String
                 if let se = error as? SettingsHelper.SettingsError {
@@ -269,7 +274,7 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
                     preferredStyle: .alert
                 )
                 alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-                self?.present(alert, animated: true, completion: nil)
+                self.presentSafely(alert)
             }
         }
     }
@@ -297,7 +302,7 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
             MailStorage.shared.ensureAreaExists(tag: text, description: desc)
             self?.reloadAreas()
         }))
-        present(alert, animated: true, completion: nil)
+        presentSafely(alert)
     }
 
     private func promptEditDescription(for area: MessageArea) {
@@ -317,24 +322,25 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
             MailStorage.shared.updateAreaDescription(tag: area.tag, description: desc)
             self?.reloadAreas()
         }))
-        present(alert, animated: true, completion: nil)
+        presentSafely(alert)
     }
 
     private func presentDocumentPicker() {
         let types = [kUTTypeData as String, kUTTypeItem as String]
         let picker = UIDocumentPickerViewController(documentTypes: types, in: .import)
         picker.delegate = self
-        present(picker, animated: true, completion: nil)
+        presentSafely(picker)
     }
 
     // MARK: - UIDocumentPickerDelegate
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { return }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let processor = PacketProcessor(storage: .shared)
-            do {
-                let summary = try processor.importAndToss(fileURL: url)
+        PollManager.shared.importAndToss(fileURL: url) { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success(let summary):
+                self.reloadAreas()
                 let msg = String(
                     format: NSLocalizedString("Processed %d packet(s): %d message(s) tossed, %d duplicate(s), %d bad.", comment: ""),
                     summary.packetsProcessed,
@@ -342,21 +348,13 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
                     summary.duplicatesSkipped,
                     summary.badPackets
                 )
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    self.reloadAreas()
-                    let alert = UIAlertController(title: NSLocalizedString("Import Complete", comment: ""), message: msg, preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-                    self.present(alert, animated: true, completion: nil)
-                }
-            } catch {
-                let errMsg = error.localizedDescription
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    let alert = UIAlertController(title: NSLocalizedString("Import Failed", comment: ""), message: errMsg, preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
-                    self.present(alert, animated: true, completion: nil)
-                }
+                let alert = UIAlertController(title: NSLocalizedString("Import Complete", comment: ""), message: msg, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                self.presentSafely(alert)
+            case .failure(let error):
+                let alert = UIAlertController(title: NSLocalizedString("Import Failed", comment: ""), message: error.localizedDescription, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                self.presentSafely(alert)
             }
         }
     }
@@ -369,24 +367,27 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: EchoAreaCell.reuseIdentifier, for: indexPath) as! EchoAreaCell
-        let area = echoAreas[indexPath.row]
-        cell.configure(area: area, baseFontSize: cachedFontSize)
+        if indexPath.row >= 0 && indexPath.row < echoAreas.count {
+            cell.configure(area: echoAreas[indexPath.row], baseFontSize: cachedFontSize)
+        }
         return cell
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        guard indexPath.row >= 0 && indexPath.row < echoAreas.count else { return }
         let area = echoAreas[indexPath.row]
         let listVC = MessageListViewController(areaTag: area.tag)
         navigationController?.pushViewController(listVC, animated: true)
     }
 
     override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+        guard indexPath.row >= 0 && indexPath.row < echoAreas.count else { return false }
         return !echoAreas[indexPath.row].isDuplicates
     }
 
     override func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        if editingStyle == .delete {
+        if editingStyle == .delete, indexPath.row >= 0 && indexPath.row < echoAreas.count {
             let area = echoAreas[indexPath.row]
             guard !area.isDuplicates else { return }
             MailStorage.shared.deleteArea(tag: area.tag)

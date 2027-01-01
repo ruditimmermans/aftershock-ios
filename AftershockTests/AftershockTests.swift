@@ -32,7 +32,7 @@ class AftershockTests: XCTestCase {
     }
 
     func testAboutViewControllerAndVersion() {
-        XCTAssertEqual(AboutViewController.appVersionString, "2.3")
+        XCTAssertEqual(AboutViewController.appVersionString, "2.4")
         XCTAssertEqual(AboutViewController.appDisplayName, "AfterShock IOS")
         XCTAssertEqual(
             AboutViewController.repositoryURLString,
@@ -565,6 +565,13 @@ class AftershockTests: XCTestCase {
         echoVC.loadViewIfNeeded()
         echoVC.applyToNameInput("Rudi", immediateLookup: true)
         XCTAssertFalse(echoVC.isShowingRecipientSuggestions)
+    }
+
+    func testMessageDetailViewControllerEmptyMessagesSafety() {
+        let detailVC = MessageDetailViewController(messages: [], initialIndex: 5)
+        detailVC.loadViewIfNeeded()
+        XCTAssertNil(detailVC.currentDisplayedWrittenDateText)
+        XCTAssertNil(detailVC.currentDisplayedReceivedDateText)
     }
 
 }

@@ -328,7 +328,7 @@ public class MailStorage {
     /// Writes an outbound packet file atomically into the outbound spool directory.
     @discardableResult
     public func writeOutboundFile(data: Data, filename: String) throws -> URL {
-        let safeName = (filename as NSString).lastPathComponent
+        let safeName = sanitizeFilename(filename)
         let destURL = outboundDirectory.appendingPathComponent(safeName)
         try data.write(to: destURL, options: .atomic)
         postUpdateNotification()
@@ -384,11 +384,14 @@ public class MailStorage {
     }
 
     private func sanitizeFilename(_ name: String) -> String {
-        let base = (name as NSString).lastPathComponent
+        let normalizedSlashes = name.replacingOccurrences(of: "\\", with: "/")
+        let base = (normalizedSlashes as NSString).lastPathComponent
         let cleaned = base.replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "\\", with: "_")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return cleaned.isEmpty ? "unnamed.pkt" : cleaned
+        if cleaned.isEmpty || cleaned == "." || cleaned == ".." {
+            return "unnamed.pkt"
+        }
+        return cleaned
     }
 
     private func uniqueFileURL(in directory: URL, preferredName: String) -> URL {

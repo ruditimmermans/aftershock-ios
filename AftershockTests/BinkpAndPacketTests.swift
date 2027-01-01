@@ -13,13 +13,19 @@ private final class MockBinkpTransport: BinkpTransport {
     var writtenFrames: [BinkpFrame] = []
     private var incomingQueue: [BinkpFrame] = []
     private var onWrite: ((BinkpFrame, MockBinkpTransport) -> Void)?
+    private var hasReadableDataHandler: ((Int32) throws -> Bool)?
     var connectedHost: String?
     var connectedPort: Int?
     var isClosed = false
 
-    init(initialIncoming: [BinkpFrame] = [], onWrite: ((BinkpFrame, MockBinkpTransport) -> Void)? = nil) {
+    init(
+        initialIncoming: [BinkpFrame] = [],
+        onWrite: ((BinkpFrame, MockBinkpTransport) -> Void)? = nil,
+        hasReadableDataHandler: ((Int32) throws -> Bool)? = nil
+    ) {
         self.incomingQueue = initialIncoming
         self.onWrite = onWrite
+        self.hasReadableDataHandler = hasReadableDataHandler
     }
 
     func enqueueIncoming(_ frames: [BinkpFrame]) {
@@ -44,6 +50,9 @@ private final class MockBinkpTransport: BinkpTransport {
     }
 
     func hasReadableData(timeoutMs: Int32) throws -> Bool {
+        if let handler = hasReadableDataHandler {
+            return try handler(timeoutMs)
+        }
         return !incomingQueue.isEmpty
     }
 
@@ -2192,6 +2201,179 @@ class BinkpAndPacketTests: XCTestCase {
         }
         _ = processor.processInboundDirectory(settings: settings)
         XCTAssertTrue(tosserLogs.contains(NSLocalizedString("Tosser: no files in inbound queue", comment: "")))
+    }
+
+    // MARK: - v2.4 Stability & Sanitization Regression Tests
+
+    func testMailStorageSanitizesWindowsBackslashAndTraversalFilenames() throws {
+        let storage = MailStorage(rootDirectory: tempRoot)
+
+        let inboundURL = try storage.saveInboundFile(
+            data: Data("pkt".utf8),
+            filename: "..\\..\\evil\\inbound.pkt"
+        )
+        XCTAssertEqual(inboundURL.lastPathComponent, "inbound.pkt")
+        XCTAssertEqual(
+            inboundURL.deletingLastPathComponent().standardizedFileURL,
+            storage.inboundDirectory.standardizedFileURL
+        )
+
+        let outboundURL = try storage.writeOutboundFile(
+            data: Data("out".utf8),
+            filename: "..\\dir\\0001.pkt"
+        )
+        XCTAssertEqual(outboundURL.lastPathComponent, "0001.pkt")
+        XCTAssertEqual(
+            outboundURL.deletingLastPathComponent().standardizedFileURL,
+            storage.outboundDirectory.standardizedFileURL
+        )
+
+        let dotdotURL = try storage.saveInboundFile(data: Data("dot".utf8), filename: "..")
+        XCTAssertEqual(dotdotURL.lastPathComponent, "unnamed.pkt")
+    }
+
+    func testZipBundleExtractorSkipsBackslashDirectoryAndNormalizesTraversal() throws {
+        let zipData = ZipBundleExtractor.createStoredZip(entries: [
+            ZipBundleEntry(filename: "subdir\\", data: Data()),
+            ZipBundleEntry(filename: "..\\..\\arc\\00010001.pkt", data: Data("PKTDATA".utf8))
+        ])
+
+        let entries = try ZipBundleExtractor.extract(data: zipData)
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertEqual(entries.first?.filename, "00010001.pkt")
+        XCTAssertEqual(entries.first?.data, Data("PKTDATA".utf8))
+    }
+
+    func testPacketProcessorAndSettingsHelperSanitizeNewlinesInTearlineAndOrigin() throws {
+        let tear = PacketProcessor.formattedTearline(tearlineSetting: "First\r\nSecond\nThird")
+        XCTAssertEqual(tear, "--- First Second Third")
+        XCTAssertFalse(tear.contains("\r"))
+        XCTAssertFalse(tear.contains("\n"))
+
+        let addr = try FTNAddress(address: "2:292/854.1")
+        let origin = PacketProcessor.formattedOriginLine(
+            originSetting: "My\nBBS\rOrigin",
+            stationName: "Ignored",
+            address: addr
+        )
+        XCTAssertEqual(origin, " * Origin: My BBS Origin (2:292/854.1)")
+
+        var raw = SettingsHelper.RawSettings.defaults()
+        raw.sysopName = "Rudi"
+        raw.stationName = "Point"
+        raw.location = "Belgium"
+        raw.ftnAddrs = "2:292/854.1"
+        raw.uplinkFtnAddr = "2:292/854"
+        raw.uplinkInetAddr = "binkd.example.org"
+        raw.origin = "Line1\r\nLine2"
+        raw.tearline = "Tear\nLine"
+
+        let validated = try SettingsHelper.validate(raw)
+        XCTAssertEqual(validated.origin, "Line1 Line2")
+        XCTAssertEqual(validated.tearline, "Tear Line")
+    }
+
+    func testLoggerRevisionIncrementsAtCapacity() {
+        let logger = Logger.instance
+        let baseline = logger.snapshotWithRevision()
+
+        for idx in 0..<505 {
+            logger.log(message: "v2.4-rev-test-\(idx)")
+        }
+
+        let snap1 = logger.snapshotWithRevision()
+        XCTAssertEqual(snap1.lines.count, 500)
+        XCTAssertEqual(snap1.revision, baseline.revision &+ 505)
+
+        logger.log(message: "v2.4-rev-test-overflow")
+        let snap2 = logger.snapshotWithRevision()
+        XCTAssertEqual(snap2.lines.count, 500)
+        XCTAssertEqual(snap2.revision, snap1.revision &+ 1)
+        XCTAssertEqual(snap2.lines.last?.message, "v2.4-rev-test-overflow")
+    }
+
+    func testBinkpTCPSocketRejectsInvalidHostAndPort() {
+        let socket = BinkpTCPSocket()
+
+        XCTAssertThrowsError(try socket.connect(host: "   ", port: 24554, timeout: 1)) { error in
+            guard case BinkpTransportError.connectionFailed = error else {
+                XCTFail("Expected connectionFailed for blank host, got \(error)")
+                return
+            }
+        }
+
+        XCTAssertThrowsError(try socket.connect(host: "localhost", port: 0, timeout: 1)) { error in
+            guard case BinkpTransportError.connectionFailed = error else {
+                XCTFail("Expected connectionFailed for port 0, got \(error)")
+                return
+            }
+        }
+
+        XCTAssertThrowsError(try socket.connect(host: "localhost", port: 70000, timeout: 1)) { error in
+            guard case BinkpTransportError.connectionFailed = error else {
+                XCTFail("Expected connectionFailed for port > 65535, got \(error)")
+                return
+            }
+        }
+    }
+
+    func testBinkp10EOBPropagatesCancelledErrorDuringFinalPollWait() throws {
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let settings = InstanceSettings()
+        settings.sysopName = "Rudi Timmermans"
+        settings.stationName = "AfterShock Point"
+        settings.location = "Belgium"
+        settings.ftnAddresses = [try FTNAddress(address: "2:292/854.1@fidonet")]
+        settings.uplinkFtnAddress = try FTNAddress(address: "2:292/854@fidonet")
+        settings.uplinkInetAddress = "boss.example.org"
+        settings.uplinkInetPort = 24554
+        settings.useCramMD5 = false
+
+        let mockTransport = MockBinkpTransport(
+            initialIncoming: [
+                .command(.mNul, "SYS Mock Boss"),
+                .command(.mNul, "VER binkd/1.0"),
+                .command(.mAdr, "2:292/854@fidonet")
+            ],
+            onWrite: { frame, transport in
+                if case .command(.mPwd, _) = frame {
+                    transport.enqueueIncoming([
+                        .command(.mOk, "secure"),
+                        .command(.mEob, "")
+                    ])
+                }
+            },
+            hasReadableDataHandler: { timeoutMs in
+                if timeoutMs > 0 {
+                    throw BinkpTransportError.cancelled
+                }
+                return false
+            }
+        )
+
+        let client = BinkpClient(settings: settings, storage: storage, transport: mockTransport) { _ in }
+        XCTAssertThrowsError(try client.poll()) { error in
+            guard case BinkpTransportError.cancelled = error else {
+                XCTFail("Expected BinkpTransportError.cancelled, got \(error)")
+                return
+            }
+        }
+    }
+
+    func testNodelistDecodePayloadHandlesMalformedGzipSafely() {
+        // 18-byte gzip header with FEXTRA flag and xlen overflowing input bounds
+        let badExtra = Data([
+            0x1F, 0x8B, 0x08, 0x04, 0, 0, 0, 0, 0, 0,
+            0xFF, 0x0F, 0, 0, 0, 0, 0, 0
+        ])
+        XCTAssertNil(NodelistManager.decodePayload(badExtra, suggestedFilename: "nodelist.gz"))
+
+        // 18-byte gzip header with FNAME flag and no NUL terminator
+        let unterminatedName = Data([
+            0x1F, 0x8B, 0x08, 0x08, 0, 0, 0, 0, 0, 0,
+            0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48
+        ])
+        XCTAssertNil(NodelistManager.decodePayload(unterminatedName, suggestedFilename: "nodelist.gz"))
     }
 }
 
