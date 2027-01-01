@@ -40,13 +40,13 @@ public enum FidoPacketError: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .packetTooShort:
-            return "Packet file is shorter than the 58-byte FTS-0001 header"
+            return NSLocalizedString("Packet file is shorter than the 58-byte FTS-0001 header", comment: "")
         case .unsupportedPacketVersion(let version):
-            return "Unsupported FidoNet packet version: \(version)"
+            return String(format: NSLocalizedString("Unsupported FidoNet packet version: %d", comment: ""), Int(version))
         case .malformedMessageHeader(let offset):
-            return "Malformed packed message header at offset \(offset)"
+            return String(format: NSLocalizedString("Malformed packed message header at offset %d", comment: ""), offset)
         case .truncatedMessage(let offset):
-            return "Unexpected end of packet while reading message at offset \(offset)"
+            return String(format: NSLocalizedString("Unexpected end of packet while reading message at offset %d", comment: ""), offset)
         }
     }
 }

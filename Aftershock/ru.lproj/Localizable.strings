@@ -154,3 +154,116 @@
 "CP1252 (Windows Western Europe)" = "CP1252 (Windows Западная Европа)";
 "LATIN-9 (ISO-8859-15 with €)" = "LATIN-9 (ISO-8859-15 с €)";
 
+/* Main Screen & Nodelist Extra */
+"Cancel" = "Отмена";
+"OK" = "ОК";
+"Tossing…" = "Тоссинг…";
+"Address Book" = "Адресная книга";
+"Toss Inbound Packets" = "Обработать входящие пакеты";
+"Import .PKT or Mail Bundle" = "Импортировать .PKT или архив почты";
+"Configuration Required" = "Требуется настройка";
+"Open Settings" = "Открыть настройки";
+"Import Complete" = "Импорт завершён";
+"Import Failed" = "Ошибка импорта";
+"Processed %d packet(s): %d message(s) tossed, %d duplicate(s), %d bad." = "Обработано пакетов: %d; принято сообщений: %d, дубликатов: %d, с ошибками: %d.";
+"Loading nodelist…" = "Загрузка нодлиста…";
+"User name must be no longer than 36 symbols" = "Имя пользователя не должно быть длиннее 36 символов";
+"Station name is longer than 64 symbols" = "Название станции не должно быть больше 64 символов";
+"Invalid scheduled poll time format (use HH:mm, e.g. 08:00, 20:00)" = "Неверный формат времени опроса (используйте ЧЧ:ММ, напр. 08:00, 20:00)";
+"Add at least one scheduled poll time when automatic polling is enabled" = "Добавьте хотя бы одно время опроса при включённом автоопросе";
+
+/* Console, Binkp & Tosser Logs */
+"Ready: Node %@ -> Boss %@ (%@:%d)" = "Готово: Узел %@ -> Босс %@ (%@:%d)";
+"Settings saved: Node %@ -> Boss %@ (%@:%d)" = "Настройки сохранены: Узел %@ -> Босс %@ (%@:%d)";
+"Poll/toss already in progress" = "Опрос или тоссинг уже выполняется";
+"Settings error: %@" = "Ошибка настроек: %@";
+"Poll failed: %@" = "Ошибка опроса: %@";
+"Cancelling Binkp session..." = "Отмена сеанса Binkp...";
+"Binkp: connecting to %@:%d (boss %@)..." = "Binkp: подключение к %@:%d (босс %@)...";
+"Binkp: TCP connection established" = "Binkp: TCP-соединение установлено";
+"Binkp: sending ADR %@" = "Binkp: отправка ADR %@";
+"Binkp: remote ADR: %@" = "Binkp: удалённый ADR: %@";
+"Binkp: remote SYS: %@" = "Binkp: удалённая SYS: %@";
+"Binkp: remote ZYZ: %@" = "Binkp: удалённый ZYZ: %@";
+"Binkp: remote LOC: %@" = "Binkp: удалённый LOC: %@";
+"Binkp: remote VER: %@" = "Binkp: удалённая VER: %@";
+"Binkp: remote OPT: %@" = "Binkp: удалённые OPT: %@";
+"Binkp: remote NUL: %@" = "Binkp: удалённый NUL: %@";
+"Binkp: ignoring pre-ADR frame %@" = "Binkp: пропуск кадра до ADR: %@";
+"Binkp: authenticating via CRAM-MD5" = "Binkp: аутентификация через CRAM-MD5";
+"Binkp: authenticating (unprotected)" = "Binkp: аутентификация (без защиты)";
+"Binkp: authenticating (plain password)" = "Binkp: аутентификация (открытый пароль)";
+"Binkp: authenticated (ok)" = "Binkp: аутентификация пройдена (ok)";
+"Binkp: authenticated (%@)" = "Binkp: аутентификация пройдена (%@)";
+"Binkp: warning — expected boss %@, remote presented %@" = "Binkp: предупреждение — ожидался босс %@, получен %@";
+"Binkp: sending %@ (%lld bytes)" = "Binkp: отправка %@ (%lld байт)";
+"Binkp: ignoring malformed M_FILE: %@" = "Binkp: пропуск некорректного M_FILE: %@";
+"Binkp: receiving %@ (%lld bytes)" = "Binkp: приём %@ (%lld байт)";
+"Binkp: received %@ (%lld bytes)" = "Binkp: получено %@ (%lld байт)";
+"Binkp: ignoring unexpected data frame (%d bytes) with no active M_FILE" = "Binkp: пропуск неожиданного кадра данных (%d байт) без активного M_FILE";
+"Binkp: boss confirmed receipt (M_GOT) of %@" = "Binkp: босс подтвердил получение (M_GOT) %@";
+"Binkp: boss skipped %@ (%@); keeping in outbox" = "Binkp: босс пропустил %@ (%@); оставлено в исходящих";
+"Binkp: boss requested %@ from offset %d" = "Binkp: босс запросил %@ со смещения %d";
+"Binkp: ignoring frame %@" = "Binkp: пропуск кадра %@";
+"Binkp: session complete in %.1fs (sent: %d file(s) / %lld B, recv: %d file(s) / %lld B)" = "Binkp: сеанс завершён за %.1fс (отпр.: %d файл(ов) / %lld Б, пол.: %d файл(ов) / %lld Б)";
+
+"No local FidoNet address configured" = "Локальный адрес FidoNet не настроен";
+"Remote error (M_ERR): %@" = "Удалённая ошибка (M_ERR): %@";
+"Remote busy (M_BSY): %@" = "Удалённый узел занят (M_BSY): %@";
+"Authentication failed: %@" = "Ошибка аутентификации: %@";
+"Unexpected Binkp frame: %@" = "Неожиданный кадр Binkp: %@";
+"File error: %@" = "Файловая ошибка: %@";
+"Temporary file handle already closed for %@" = "Дескриптор временного файла для %@ уже закрыт";
+"Cannot open temporary file for %@" = "Не удалось открыть временный файл для %@";
+"Cannot resolve host '%@': %@" = "Не удалось определить хост '%@': %@";
+"Failed to connect to %@:%d — %@" = "Не удалось подключиться к %@:%d — %@";
+"Connection timed out" = "Время ожидания соединения истекло";
+"Remote host closed the connection" = "Удалённый узел закрыл соединение";
+"Poll cancelled by user" = "Опрос отменён пользователем";
+"Binkp protocol error: %@" = "Ошибка протокола Binkp: %@";
+"Socket I/O error: %@" = "Ошибка ввода-вывода сокета: %@";
+"unable to establish TCP connection" = "не удалось установить TCP-соединение";
+"timed out" = "превышено время ожидания";
+"Invalid frame header" = "Некорректный заголовок кадра";
+"Unknown or empty Binkp command frame" = "Неизвестный или пустой командный кадр Binkp";
+
+"Tosser: no files in inbound queue" = "Тоссер: нет файлов во входящей очереди";
+"Tosser: scanning %d inbound file(s)..." = "Тоссер: проверка %d входящих файлов...";
+"Tosser: failed to read %@" = "Тоссер: не удалось прочитать %@";
+"Tosser: saved non-packet file %@ to files/" = "Тоссер: непакетный файл %@ сохранён в files/";
+"Tosser done: %d pkt(s), %d msg(s) tossed, %d dupe(s), %d bad" = "Тоссер завершён: %d пакет(ов), %d сообщ. принято, %d дубликат(ов), %d поврежд.";
+"Imported %@ (%d bytes)" = "Импортирован %@ (%d байт)";
+"Tosser: unpacked bundle %@ (%d entry/entries)" = "Тоссер: распакован архив %@ (%d файл(ов))";
+"Tosser: skipping non-pkt entry %@ in %@" = "Тоссер: пропуск не-.pkt файла %@ в %@";
+"Tosser: bundle error in %@: %@" = "Тоссер: ошибка архива %@: %@";
+"Tosser: %@ from %@ (%d msg)" = "Тоссер: %@ от %@ (%d сообщ.)";
+"Tosser: invalid packet %@: %@" = "Тоссер: повреждённый пакет %@: %@";
+"Packed outbound %@ -> %@ (%d bytes)" = "Упаковано исходящее %@ -> %@ (%d байт)";
+
+"Invalid or corrupt ZIP mail bundle" = "Некорректный или повреждённый ZIP-архив почты";
+"Unsupported ZIP compression method: %d" = "Неподдерживаемый метод сжатия ZIP: %d";
+"Failed to decompress entry '%@'" = "Не удалось распаковать элемент '%@'";
+"CRC-32 checksum mismatch for entry '%@'" = "Несовпадение контрольной суммы CRC-32 для '%@'";
+"ZIP mail bundle is truncated" = "ZIP-архив почты усечён";
+
+"Packet file is shorter than the 58-byte FTS-0001 header" = "Файл пакета короче 58-байтного заголовка FTS-0001";
+"Unsupported FidoNet packet version: %d" = "Неподдерживаемая версия пакета FidoNet: %d";
+"Malformed packed message header at offset %d" = "Повреждённый заголовок сообщения в пакете по смещению %d";
+"Unexpected end of packet while reading message at offset %d" = "Неожиданный конец пакета при чтении сообщения по смещению %d";
+
+"Scheduler: background refresh scheduling skipped (%@)" = "Планировщик: фоновое обновление пропущено (%@)";
+"Scheduler: skipped scheduled poll (%@) because another poll is active" = "Планировщик: запланированный опрос (%@) пропущен, так как активен другой опрос";
+"Scheduler: starting scheduled poll (%@)" = "Планировщик: запуск опроса по расписанию (%@)";
+"Scheduler: running background scheduled poll" = "Планировщик: выполнение фонового опроса по расписанию";
+"Scheduler: background poll expired by iOS" = "Планировщик: фоновый опрос прерван iOS по таймауту";
+
+"Notifications: authorization error (%@)" = "Уведомления: ошибка авторизации (%@)";
+"Notifications: skipped alert (disabled in iOS Settings)" = "Уведомления: уведомление пропущено (отключено в настройках iOS)";
+"Notifications: failed to schedule alert (%@)" = "Уведомления: не удалось запланировать уведомление (%@)";
+"%d Netmail" = "Netmail: %d";
+"%d Echomail" = "Echomail: %d";
+"Notifications: delivered alert for %@" = "Уведомления: доставлено уведомление (%@)";
+
+"Nodelist: downloading latest nodelist from %@…" = "Нодлист: загрузка свежего нодлиста с %@…";
+"Nodelist: updated %@ (%d nodes)" = "Нодлист: обновлён %@ (%d узлов)";
+"Nodelist: update failed — %@" = "Нодлист: ошибка обновления — %@";

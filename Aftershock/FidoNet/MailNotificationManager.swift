@@ -207,7 +207,10 @@ public final class MailNotificationManager: NSObject, UNUserNotificationCenterDe
             case .notDetermined:
                 center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
                     if let error = error {
-                        Logger.instance.log(message: "Notifications: authorization error (\(error.localizedDescription))")
+                        Logger.instance.log(message: String(
+                            format: NSLocalizedString("Notifications: authorization error (%@)", comment: ""),
+                            error.localizedDescription
+                        ))
                     }
                     self?.refreshAuthorizationStatus { _ in
                         self?.updateApplicationBadge()
@@ -531,7 +534,7 @@ public final class MailNotificationManager: NSObject, UNUserNotificationCenterDe
 
             guard canDeliver else {
                 if status == .denied {
-                    Logger.instance.log(message: "Notifications: skipped alert (disabled in iOS Settings)")
+                    Logger.instance.log(message: NSLocalizedString("Notifications: skipped alert (disabled in iOS Settings)", comment: ""))
                 }
                 completion?()
                 return
@@ -558,7 +561,10 @@ public final class MailNotificationManager: NSObject, UNUserNotificationCenterDe
                 group.enter()
                 center.add(request) { error in
                     if let error = error {
-                        Logger.instance.log(message: "Notifications: failed to schedule alert (\(error.localizedDescription))")
+                        Logger.instance.log(message: String(
+                            format: NSLocalizedString("Notifications: failed to schedule alert (%@)", comment: ""),
+                            error.localizedDescription
+                        ))
                     }
                     group.leave()
                 }
@@ -568,13 +574,16 @@ public final class MailNotificationManager: NSObject, UNUserNotificationCenterDe
                 self?.applyBadgeCount(badgeCount)
                 var parts: [String] = []
                 if !filtered.netmail.isEmpty {
-                    parts.append("\(filtered.netmail.count) Netmail")
+                    parts.append(String(format: NSLocalizedString("%d Netmail", comment: ""), filtered.netmail.count))
                 }
                 if !filtered.echomail.isEmpty {
-                    parts.append("\(filtered.echomail.count) Echomail")
+                    parts.append(String(format: NSLocalizedString("%d Echomail", comment: ""), filtered.echomail.count))
                 }
                 if !parts.isEmpty {
-                    Logger.instance.log(message: "Notifications: delivered alert for \(parts.joined(separator: ", "))")
+                    Logger.instance.log(message: String(
+                        format: NSLocalizedString("Notifications: delivered alert for %@", comment: ""),
+                        parts.joined(separator: ", ")
+                    ))
                 }
                 completion?()
             }

@@ -304,3 +304,101 @@
 "Latest: %@ — and %d more" = "Latest: %@ — and %d more";
 "%@: %@" = "%@: %@";
 
+/* Nodelist Extra */
+"Loading nodelist…" = "Loading nodelist…";
+
+/* Console, Binkp & Tosser Logs */
+"Ready: Node %@ -> Boss %@ (%@:%d)" = "Ready: Node %@ -> Boss %@ (%@:%d)";
+"Settings saved: Node %@ -> Boss %@ (%@:%d)" = "Settings saved: Node %@ -> Boss %@ (%@:%d)";
+"Poll/toss already in progress" = "Poll/toss already in progress";
+"Settings error: %@" = "Settings error: %@";
+"Poll failed: %@" = "Poll failed: %@";
+"Cancelling Binkp session..." = "Cancelling Binkp session...";
+"Binkp: connecting to %@:%d (boss %@)..." = "Binkp: connecting to %@:%d (boss %@)...";
+"Binkp: TCP connection established" = "Binkp: TCP connection established";
+"Binkp: sending ADR %@" = "Binkp: sending ADR %@";
+"Binkp: remote ADR: %@" = "Binkp: remote ADR: %@";
+"Binkp: remote SYS: %@" = "Binkp: remote SYS: %@";
+"Binkp: remote ZYZ: %@" = "Binkp: remote ZYZ: %@";
+"Binkp: remote LOC: %@" = "Binkp: remote LOC: %@";
+"Binkp: remote VER: %@" = "Binkp: remote VER: %@";
+"Binkp: remote OPT: %@" = "Binkp: remote OPT: %@";
+"Binkp: remote NUL: %@" = "Binkp: remote NUL: %@";
+"Binkp: ignoring pre-ADR frame %@" = "Binkp: ignoring pre-ADR frame %@";
+"Binkp: authenticating via CRAM-MD5" = "Binkp: authenticating via CRAM-MD5";
+"Binkp: authenticating (unprotected)" = "Binkp: authenticating (unprotected)";
+"Binkp: authenticating (plain password)" = "Binkp: authenticating (plain password)";
+"Binkp: authenticated (ok)" = "Binkp: authenticated (ok)";
+"Binkp: authenticated (%@)" = "Binkp: authenticated (%@)";
+"Binkp: warning — expected boss %@, remote presented %@" = "Binkp: warning — expected boss %@, remote presented %@";
+"Binkp: sending %@ (%lld bytes)" = "Binkp: sending %@ (%lld bytes)";
+"Binkp: ignoring malformed M_FILE: %@" = "Binkp: ignoring malformed M_FILE: %@";
+"Binkp: receiving %@ (%lld bytes)" = "Binkp: receiving %@ (%lld bytes)";
+"Binkp: received %@ (%lld bytes)" = "Binkp: received %@ (%lld bytes)";
+"Binkp: ignoring unexpected data frame (%d bytes) with no active M_FILE" = "Binkp: ignoring unexpected data frame (%d bytes) with no active M_FILE";
+"Binkp: boss confirmed receipt (M_GOT) of %@" = "Binkp: boss confirmed receipt (M_GOT) of %@";
+"Binkp: boss skipped %@ (%@); keeping in outbox" = "Binkp: boss skipped %@ (%@); keeping in outbox";
+"Binkp: boss requested %@ from offset %d" = "Binkp: boss requested %@ from offset %d";
+"Binkp: ignoring frame %@" = "Binkp: ignoring frame %@";
+"Binkp: session complete in %.1fs (sent: %d file(s) / %lld B, recv: %d file(s) / %lld B)" = "Binkp: session complete in %.1fs (sent: %d file(s) / %lld B, recv: %d file(s) / %lld B)";
+
+"No local FidoNet address configured" = "No local FidoNet address configured";
+"Remote error (M_ERR): %@" = "Remote error (M_ERR): %@";
+"Remote busy (M_BSY): %@" = "Remote busy (M_BSY): %@";
+"Authentication failed: %@" = "Authentication failed: %@";
+"Unexpected Binkp frame: %@" = "Unexpected Binkp frame: %@";
+"File error: %@" = "File error: %@";
+"Temporary file handle already closed for %@" = "Temporary file handle already closed for %@";
+"Cannot open temporary file for %@" = "Cannot open temporary file for %@";
+"Cannot resolve host '%@': %@" = "Cannot resolve host '%@': %@";
+"Failed to connect to %@:%d — %@" = "Failed to connect to %@:%d — %@";
+"Connection timed out" = "Connection timed out";
+"Remote host closed the connection" = "Remote host closed the connection";
+"Poll cancelled by user" = "Poll cancelled by user";
+"Binkp protocol error: %@" = "Binkp protocol error: %@";
+"Socket I/O error: %@" = "Socket I/O error: %@";
+"unable to establish TCP connection" = "unable to establish TCP connection";
+"timed out" = "timed out";
+"Invalid frame header" = "Invalid frame header";
+"Unknown or empty Binkp command frame" = "Unknown or empty Binkp command frame";
+
+"Tosser: no files in inbound queue" = "Tosser: no files in inbound queue";
+"Tosser: scanning %d inbound file(s)..." = "Tosser: scanning %d inbound file(s)...";
+"Tosser: failed to read %@" = "Tosser: failed to read %@";
+"Tosser: saved non-packet file %@ to files/" = "Tosser: saved non-packet file %@ to files/";
+"Tosser done: %d pkt(s), %d msg(s) tossed, %d dupe(s), %d bad" = "Tosser done: %d pkt(s), %d msg(s) tossed, %d dupe(s), %d bad";
+"Imported %@ (%d bytes)" = "Imported %@ (%d bytes)";
+"Tosser: unpacked bundle %@ (%d entry/entries)" = "Tosser: unpacked bundle %@ (%d entry/entries)";
+"Tosser: skipping non-pkt entry %@ in %@" = "Tosser: skipping non-pkt entry %@ in %@";
+"Tosser: bundle error in %@: %@" = "Tosser: bundle error in %@: %@";
+"Tosser: %@ from %@ (%d msg)" = "Tosser: %@ from %@ (%d msg)";
+"Tosser: invalid packet %@: %@" = "Tosser: invalid packet %@: %@";
+"Packed outbound %@ -> %@ (%d bytes)" = "Packed outbound %@ -> %@ (%d bytes)";
+
+"Invalid or corrupt ZIP mail bundle" = "Invalid or corrupt ZIP mail bundle";
+"Unsupported ZIP compression method: %d" = "Unsupported ZIP compression method: %d";
+"Failed to decompress entry '%@'" = "Failed to decompress entry '%@'";
+"CRC-32 checksum mismatch for entry '%@'" = "CRC-32 checksum mismatch for entry '%@'";
+"ZIP mail bundle is truncated" = "ZIP mail bundle is truncated";
+
+"Packet file is shorter than the 58-byte FTS-0001 header" = "Packet file is shorter than the 58-byte FTS-0001 header";
+"Unsupported FidoNet packet version: %d" = "Unsupported FidoNet packet version: %d";
+"Malformed packed message header at offset %d" = "Malformed packed message header at offset %d";
+"Unexpected end of packet while reading message at offset %d" = "Unexpected end of packet while reading message at offset %d";
+
+"Scheduler: background refresh scheduling skipped (%@)" = "Scheduler: background refresh scheduling skipped (%@)";
+"Scheduler: skipped scheduled poll (%@) because another poll is active" = "Scheduler: skipped scheduled poll (%@) because another poll is active";
+"Scheduler: starting scheduled poll (%@)" = "Scheduler: starting scheduled poll (%@)";
+"Scheduler: running background scheduled poll" = "Scheduler: running background scheduled poll";
+"Scheduler: background poll expired by iOS" = "Scheduler: background poll expired by iOS";
+
+"Notifications: authorization error (%@)" = "Notifications: authorization error (%@)";
+"Notifications: skipped alert (disabled in iOS Settings)" = "Notifications: skipped alert (disabled in iOS Settings)";
+"Notifications: failed to schedule alert (%@)" = "Notifications: failed to schedule alert (%@)";
+"%d Netmail" = "%d Netmail";
+"%d Echomail" = "%d Echomail";
+"Notifications: delivered alert for %@" = "Notifications: delivered alert for %@";
+
+"Nodelist: downloading latest nodelist from %@…" = "Nodelist: downloading latest nodelist from %@…";
+"Nodelist: updated %@ (%d nodes)" = "Nodelist: updated %@ (%d nodes)";
+"Nodelist: update failed — %@" = "Nodelist: update failed — %@";
