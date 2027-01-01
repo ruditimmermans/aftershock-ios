@@ -52,16 +52,16 @@ public class PacketProcessor {
 
         let inboundFiles = storage.listInboundFiles()
         if inboundFiles.isEmpty {
-            logger("Tosser: no files in inbound queue")
+            logger(NSLocalizedString("Tosser: no files in inbound queue", comment: ""))
             return summary
         }
 
-        logger("Tosser: scanning \(inboundFiles.count) inbound file(s)...")
+        logger(String(format: NSLocalizedString("Tosser: scanning %d inbound file(s)...", comment: ""), inboundFiles.count))
 
         for fileURL in inboundFiles {
             let filename = fileURL.lastPathComponent
             guard let data = try? Data(contentsOf: fileURL) else {
-                logger("Tosser: failed to read \(filename)")
+                logger(String(format: NSLocalizedString("Tosser: failed to read %@", comment: ""), filename))
                 storage.moveToBad(from: fileURL)
                 summary.badPackets += 1
                 continue
@@ -85,13 +85,19 @@ public class PacketProcessor {
                     summary: &summary
                 )
             } else {
-                logger("Tosser: saved non-packet file \(filename) to files/")
+                logger(String(format: NSLocalizedString("Tosser: saved non-packet file %@ to files/", comment: ""), filename))
                 storage.moveToFiles(from: fileURL)
                 summary.nonPacketFilesSaved += 1
             }
         }
 
-        logger("Tosser done: \(summary.packetsProcessed) pkt(s), \(summary.messagesTossed) msg(s) tossed, \(summary.duplicatesSkipped) dupe(s), \(summary.badPackets) bad")
+        logger(String(
+            format: NSLocalizedString("Tosser done: %d pkt(s), %d msg(s) tossed, %d dupe(s), %d bad", comment: ""),
+            summary.packetsProcessed,
+            summary.messagesTossed,
+            summary.duplicatesSkipped,
+            summary.badPackets
+        ))
 
         if !summary.tossedMessages.isEmpty {
             if let handler = notificationHandler {
@@ -113,7 +119,7 @@ public class PacketProcessor {
     public func importAndToss(fileURL: URL, settings: InstanceSettings? = GlobalSettings.instance.settings) throws -> PacketProcessingSummary {
         let data = try Data(contentsOf: fileURL)
         _ = try storage.saveInboundFile(data: data, filename: fileURL.lastPathComponent)
-        logger("Imported \(fileURL.lastPathComponent) (\(data.count) bytes)")
+        logger(String(format: NSLocalizedString("Imported %@ (%d bytes)", comment: ""), fileURL.lastPathComponent, data.count))
         return processInboundDirectory(settings: settings)
     }
 
@@ -128,7 +134,7 @@ public class PacketProcessor {
         do {
             let entries = try ZipBundleExtractor.extract(data: data)
             summary.bundlesUnpacked += 1
-            logger("Tosser: unpacked bundle \(bundleName) (\(entries.count) entry/entries)")
+            logger(String(format: NSLocalizedString("Tosser: unpacked bundle %@ (%d entry/entries)", comment: ""), bundleName, entries.count))
 
             var hadBadEntry = false
             for entry in entries {
@@ -142,7 +148,7 @@ public class PacketProcessor {
                     )
                     if !ok { hadBadEntry = true }
                 } else {
-                    logger("Tosser: skipping non-pkt entry \(entry.filename) in \(bundleName)")
+                    logger(String(format: NSLocalizedString("Tosser: skipping non-pkt entry %@ in %@", comment: ""), entry.filename, bundleName))
                 }
             }
 
@@ -152,7 +158,7 @@ public class PacketProcessor {
                 try? FileManager.default.removeItem(at: fileURL)
             }
         } catch {
-            logger("Tosser: bundle error in \(bundleName): \(error.localizedDescription)")
+            logger(String(format: NSLocalizedString("Tosser: bundle error in %@: %@", comment: ""), bundleName, error.localizedDescription))
             storage.moveToBad(from: fileURL)
             summary.badPackets += 1
         }
@@ -190,7 +196,12 @@ public class PacketProcessor {
         do {
             let packet = try FidoPacket.parse(data: data, defaultCodepage: defaultCodepage)
             summary.packetsProcessed += 1
-            logger("Tosser: \(sourceName) from \(packet.header.origAddress.string4D) (\(packet.messages.count) msg)")
+            logger(String(
+                format: NSLocalizedString("Tosser: %@ from %@ (%d msg)", comment: ""),
+                sourceName,
+                packet.header.origAddress.string4D,
+                packet.messages.count
+            ))
 
             var toStore = [StoredMessage]()
             toStore.reserveCapacity(packet.messages.count)
@@ -233,7 +244,7 @@ public class PacketProcessor {
             summary.duplicatesSkipped += max(0, toStore.count - insertResult.insertedCount)
             return true
         } catch {
-            logger("Tosser: invalid packet \(sourceName): \(error.localizedDescription)")
+            logger(String(format: NSLocalizedString("Tosser: invalid packet %@: %@", comment: ""), sourceName, error.localizedDescription))
             summary.badPackets += 1
             return false
         }
@@ -302,7 +313,7 @@ public class PacketProcessor {
     /// Formats the FidoNet tearline (`--- ...`) from settings (falling back to AfterShock/iOS version).
     public static func formattedTearline(
         tearlineSetting: String?,
-        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.2"
+        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.3"
     ) -> String {
         let trimmed = (tearlineSetting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -365,7 +376,7 @@ public class PacketProcessor {
         let serialHex = PacketProcessor.nextMsgIdSerialHex()
         let msgId = "\(origAddress.string4D) \(serialHex)"
 
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.2"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.3"
         let pidKludge = "PID: AfterShock/iOS \(version)"
         let tzutcKludge = "TZUTC: \(FidoPacket.formatTZUTC(for: now))"
 
@@ -478,7 +489,12 @@ public class PacketProcessor {
         )
         storage.addMessages([stored], maxMessagesPerArea: settings.maxMsgNumber)
 
-        logger("Packed outbound \(isNetmail ? "Netmail" : normalizedArea) -> \(pktFilename) (\(packetData.count) bytes)")
+        logger(String(
+            format: NSLocalizedString("Packed outbound %@ -> %@ (%d bytes)", comment: ""),
+            isNetmail ? NSLocalizedString("Netmail", comment: "") : normalizedArea,
+            pktFilename,
+            packetData.count
+        ))
         return (stored, packetURL)
     }
 

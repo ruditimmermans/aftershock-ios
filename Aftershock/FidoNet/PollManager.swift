@@ -40,7 +40,7 @@ public final class PollManager {
         stateLock.lock()
         if _state != .idle {
             stateLock.unlock()
-            Logger.instance.log(message: "Poll/toss already in progress")
+            Logger.instance.log(message: NSLocalizedString("Poll/toss already in progress", comment: ""))
             return
         }
         _state = .polling
@@ -94,9 +94,15 @@ public final class PollManager {
 
                 let message: String
                 if let settingsError = error as? SettingsHelper.SettingsError {
-                    message = "Settings error: \(SettingsHelper.getErrorMessage(error: settingsError))"
+                    message = String(
+                        format: NSLocalizedString("Settings error: %@", comment: ""),
+                        SettingsHelper.getErrorMessage(error: settingsError)
+                    )
                 } else {
-                    message = "Poll failed: \(error.localizedDescription)"
+                    message = String(
+                        format: NSLocalizedString("Poll failed: %@", comment: ""),
+                        error.localizedDescription
+                    )
                 }
                 Logger.instance.log(message: message)
                 self.setState(.idle)
@@ -113,7 +119,7 @@ public final class PollManager {
         let client = activeClient
         stateLock.unlock()
         if let client = client {
-            Logger.instance.log(message: "Cancelling Binkp session...")
+            Logger.instance.log(message: NSLocalizedString("Cancelling Binkp session...", comment: ""))
             client.cancel()
         }
     }
@@ -123,7 +129,7 @@ public final class PollManager {
         stateLock.lock()
         if _state != .idle {
             stateLock.unlock()
-            Logger.instance.log(message: "Poll/toss already in progress")
+            Logger.instance.log(message: NSLocalizedString("Poll/toss already in progress", comment: ""))
             return
         }
         _state = .tossing

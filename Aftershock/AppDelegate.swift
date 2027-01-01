@@ -19,7 +19,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Override point for customization after application launch.
         let dictionary = Bundle.main.infoDictionary
-        let version = (dictionary?["CFBundleShortVersionString"] as? String) ?? "2.2"
+        let version = (dictionary?["CFBundleShortVersionString"] as? String) ?? "2.3"
         Logger.instance.log(message: "AfterShock/iOS \(version)")
 
         retrieveSettings()
@@ -175,7 +175,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             let validated = try SettingsHelper.validate(currentRaw)
             GlobalSettings.instance.settings = validated
             if let primary = validated.primaryAddress {
-                Logger.instance.log(message: "Ready: Node \(primary.string4D) -> Boss \(validated.uplinkFtnAddress.string4D) (\(validated.uplinkInetAddress):\(validated.uplinkInetPort))")
+                Logger.instance.log(message: String(
+                    format: NSLocalizedString("Ready: Node %@ -> Boss %@ (%@:%d)", comment: ""),
+                    primary.string4D,
+                    validated.uplinkFtnAddress.string4D,
+                    validated.uplinkInetAddress,
+                    validated.uplinkInetPort
+                ))
             }
             PollScheduler.shared.refreshSchedule()
         } catch let settingsError as SettingsHelper.SettingsError {

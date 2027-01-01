@@ -304,3 +304,101 @@
 "Latest: %@ — and %d more" = "Laatste: %@ — en %d meer";
 "%@: %@" = "%@: %@";
 
+/* Nodelist Extra */
+"Loading nodelist…" = "Nodelist laden…";
+
+/* Console, Binkp & Tosser Logs */
+"Ready: Node %@ -> Boss %@ (%@:%d)" = "Gereed: Node %@ -> Boss %@ (%@:%d)";
+"Settings saved: Node %@ -> Boss %@ (%@:%d)" = "Instellingen opgeslagen: Node %@ -> Boss %@ (%@:%d)";
+"Poll/toss already in progress" = "Poll of verwerking is al bezig";
+"Settings error: %@" = "Instellingsfout: %@";
+"Poll failed: %@" = "Poll mislukt: %@";
+"Cancelling Binkp session..." = "Binkp-sessie annuleren...";
+"Binkp: connecting to %@:%d (boss %@)..." = "Binkp: verbinden met %@:%d (boss %@)...";
+"Binkp: TCP connection established" = "Binkp: TCP-verbinding tot stand gebracht";
+"Binkp: sending ADR %@" = "Binkp: ADR verzenden: %@";
+"Binkp: remote ADR: %@" = "Binkp: extern ADR: %@";
+"Binkp: remote SYS: %@" = "Binkp: extern SYS: %@";
+"Binkp: remote ZYZ: %@" = "Binkp: extern ZYZ: %@";
+"Binkp: remote LOC: %@" = "Binkp: externe LOC: %@";
+"Binkp: remote VER: %@" = "Binkp: externe VER: %@";
+"Binkp: remote OPT: %@" = "Binkp: externe OPT: %@";
+"Binkp: remote NUL: %@" = "Binkp: extern NUL: %@";
+"Binkp: ignoring pre-ADR frame %@" = "Binkp: pre-ADR-frame genegeerd: %@";
+"Binkp: authenticating via CRAM-MD5" = "Binkp: authenticeren via CRAM-MD5";
+"Binkp: authenticating (unprotected)" = "Binkp: authenticeren (onbeveiligd)";
+"Binkp: authenticating (plain password)" = "Binkp: authenticeren (wachtwoord in platte tekst)";
+"Binkp: authenticated (ok)" = "Binkp: geauthenticeerd (ok)";
+"Binkp: authenticated (%@)" = "Binkp: geauthenticeerd (%@)";
+"Binkp: warning — expected boss %@, remote presented %@" = "Binkp: waarschuwing — verwachte boss %@, ontvangen %@";
+"Binkp: sending %@ (%lld bytes)" = "Binkp: %@ verzenden (%lld bytes)";
+"Binkp: ignoring malformed M_FILE: %@" = "Binkp: ongeldig M_FILE-frame genegeerd: %@";
+"Binkp: receiving %@ (%lld bytes)" = "Binkp: %@ wordt ontvangen (%lld bytes)";
+"Binkp: received %@ (%lld bytes)" = "Binkp: %@ ontvangen (%lld bytes)";
+"Binkp: ignoring unexpected data frame (%d bytes) with no active M_FILE" = "Binkp: onverwacht dataframe (%d bytes) zonder actief M_FILE genegeerd";
+"Binkp: boss confirmed receipt (M_GOT) of %@" = "Binkp: boss bevestigde ontvangst (M_GOT) van %@";
+"Binkp: boss skipped %@ (%@); keeping in outbox" = "Binkp: boss sloeg %@ over (%@); blijft in uitvak";
+"Binkp: boss requested %@ from offset %d" = "Binkp: boss vroeg %@ op vanaf positie %d";
+"Binkp: ignoring frame %@" = "Binkp: frame genegeerd: %@";
+"Binkp: session complete in %.1fs (sent: %d file(s) / %lld B, recv: %d file(s) / %lld B)" = "Binkp: sessie voltooid in %.1fs (verzonden: %d bestand(en) / %lld B, ontv.: %d bestand(en) / %lld B)";
+
+"No local FidoNet address configured" = "Geen lokaal FidoNet-adres ingesteld";
+"Remote error (M_ERR): %@" = "Externe fout (M_ERR): %@";
+"Remote busy (M_BSY): %@" = "Externe server bezet (M_BSY): %@";
+"Authentication failed: %@" = "Authenticatie mislukt: %@";
+"Unexpected Binkp frame: %@" = "Onverwacht Binkp-frame: %@";
+"File error: %@" = "Bestandsfout: %@";
+"Temporary file handle already closed for %@" = "Tijdelijk bestand voor %@ is al gesloten";
+"Cannot open temporary file for %@" = "Kan tijdelijk bestand voor %@ niet openen";
+"Cannot resolve host '%@': %@" = "Kan host '%@' niet omzetten: %@";
+"Failed to connect to %@:%d — %@" = "Verbinding met %@:%d mislukt — %@";
+"Connection timed out" = "Verbindingstime-out";
+"Remote host closed the connection" = "De externe host heeft de verbinding verbroken";
+"Poll cancelled by user" = "Poll geannuleerd door gebruiker";
+"Binkp protocol error: %@" = "Binkp-protocolfout: %@";
+"Socket I/O error: %@" = "Socket-I/O-fout: %@";
+"unable to establish TCP connection" = "kan geen TCP-verbinding opzetten";
+"timed out" = "time-out opgetreden";
+"Invalid frame header" = "Ongeldige frameheader";
+"Unknown or empty Binkp command frame" = "Onbekend of leeg Binkp-commandoframe";
+
+"Tosser: no files in inbound queue" = "Tosser: geen bestanden in inkomende wachtrij";
+"Tosser: scanning %d inbound file(s)..." = "Tosser: %d inkomend(e) bestand(en) scannen...";
+"Tosser: failed to read %@" = "Tosser: lezen van %@ mislukt";
+"Tosser: saved non-packet file %@ to files/" = "Tosser: niet-pakketbestand %@ opgeslagen in files/";
+"Tosser done: %d pkt(s), %d msg(s) tossed, %d dupe(s), %d bad" = "Tosser klaar: %d pakket(ten), %d bericht(en) verwerkt, %d duplicaat/duplicaten, %d ongeldig";
+"Imported %@ (%d bytes)" = "%@ geïmporteerd (%d bytes)";
+"Tosser: unpacked bundle %@ (%d entry/entries)" = "Tosser: bundel %@ uitgepakt (%d item(s))";
+"Tosser: skipping non-pkt entry %@ in %@" = "Tosser: niet-.pkt-item %@ in %@ overgeslagen";
+"Tosser: bundle error in %@: %@" = "Tosser: bundelfout in %@: %@";
+"Tosser: %@ from %@ (%d msg)" = "Tosser: %@ van %@ (%d ber.)";
+"Tosser: invalid packet %@: %@" = "Tosser: ongeldig pakket %@: %@";
+"Packed outbound %@ -> %@ (%d bytes)" = "Uitgaand bericht %@ ingepakt -> %@ (%d bytes)";
+
+"Invalid or corrupt ZIP mail bundle" = "Ongeldige of beschadigde ZIP-mailbundel";
+"Unsupported ZIP compression method: %d" = "Niet-ondersteunde ZIP-compressiemethode: %d";
+"Failed to decompress entry '%@'" = "Uitpakken van '%@' mislukt";
+"CRC-32 checksum mismatch for entry '%@'" = "CRC-32-controlesom komt niet overeen voor '%@'";
+"ZIP mail bundle is truncated" = "ZIP-mailbundel is onvolledig";
+
+"Packet file is shorter than the 58-byte FTS-0001 header" = "Pakketbestand is korter dan de 58-byte FTS-0001-header";
+"Unsupported FidoNet packet version: %d" = "Niet-ondersteunde FidoNet-pakketversie: %d";
+"Malformed packed message header at offset %d" = "Ongeldige berichtheader in pakket op positie %d";
+"Unexpected end of packet while reading message at offset %d" = "Onverwacht einde van pakket bij lezen van bericht op positie %d";
+
+"Scheduler: background refresh scheduling skipped (%@)" = "Planner: achtergrondverversing overgeslagen (%@)";
+"Scheduler: skipped scheduled poll (%@) because another poll is active" = "Planner: geplande poll (%@) overgeslagen omdat er al een poll actief is";
+"Scheduler: starting scheduled poll (%@)" = "Planner: geplande poll gestart (%@)";
+"Scheduler: running background scheduled poll" = "Planner: geplande achtergrondpoll uitvoeren";
+"Scheduler: background poll expired by iOS" = "Planner: achtergrondpoll beëindigd door iOS";
+
+"Notifications: authorization error (%@)" = "Meldingen: autorisatiefout (%@)";
+"Notifications: skipped alert (disabled in iOS Settings)" = "Meldingen: melding overgeslagen (uitgeschakeld in iOS-instellingen)";
+"Notifications: failed to schedule alert (%@)" = "Meldingen: kon melding niet inplannen (%@)";
+"%d Netmail" = "%d Netmail";
+"%d Echomail" = "%d Echomail";
+"Notifications: delivered alert for %@" = "Meldingen: melding afgeleverd voor %@";
+
+"Nodelist: downloading latest nodelist from %@…" = "Nodelist: nieuwste nodelist downloaden van %@…";
+"Nodelist: updated %@ (%d nodes)" = "Nodelist: %@ bijgewerkt (%d nodes)";
+"Nodelist: update failed — %@" = "Nodelist: bijwerken mislukt — %@";

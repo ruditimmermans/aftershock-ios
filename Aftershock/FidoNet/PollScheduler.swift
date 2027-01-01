@@ -214,7 +214,10 @@ public final class PollScheduler {
                 try BGTaskScheduler.shared.submit(request)
             } catch {
                 // Simulator or restricted environments may reject background task submission; foreground timer remains active.
-                Logger.instance.log(message: "Scheduler: background refresh scheduling skipped (\(error.localizedDescription))")
+                Logger.instance.log(message: String(
+                    format: NSLocalizedString("Scheduler: background refresh scheduling skipped (%@)", comment: ""),
+                    error.localizedDescription
+                ))
             }
         }
         #endif
@@ -243,12 +246,18 @@ public final class PollScheduler {
         let timeLabel = formatter.string(from: Date())
 
         if PollManager.shared.isBusy {
-            Logger.instance.log(message: "Scheduler: skipped scheduled poll (\(timeLabel)) because another poll is active")
+            Logger.instance.log(message: String(
+                format: NSLocalizedString("Scheduler: skipped scheduled poll (%@) because another poll is active", comment: ""),
+                timeLabel
+            ))
             refreshSchedule()
             return
         }
 
-        Logger.instance.log(message: "Scheduler: starting scheduled poll (\(timeLabel))")
+        Logger.instance.log(message: String(
+            format: NSLocalizedString("Scheduler: starting scheduled poll (%@)", comment: ""),
+            timeLabel
+        ))
         NodelistManager.shared.updateIfDue()
         PollManager.shared.startPoll { [weak self] _ in
             self?.refreshSchedule()
@@ -271,10 +280,10 @@ public final class PollScheduler {
             return
         }
 
-        Logger.instance.log(message: "Scheduler: running background scheduled poll")
+        Logger.instance.log(message: NSLocalizedString("Scheduler: running background scheduled poll", comment: ""))
 
         task.expirationHandler = {
-            Logger.instance.log(message: "Scheduler: background poll expired by iOS")
+            Logger.instance.log(message: NSLocalizedString("Scheduler: background poll expired by iOS", comment: ""))
             PollManager.shared.cancelPoll()
         }
 

@@ -15,7 +15,7 @@
       "bundleIdentifier": "com.asvcorp.Aftershock",
       "developerName": "Rudi Timmermans",
       "subtitle": "FidoNet Binkp Mailer & Message Reader",
-      "localizedDescription": "AfterShock for iOS is a native FidoNet point mailer and message reader.\n\n• Poll your FidoNet boss via Binkp (binkd) with CRAM-MD5 & plain-text authentication\n• Process FTS-0001 / FSC-0039 Type 2+ .PKT packets and ZIP ARCmail bundles (.mo0–.su9)\n• Read & write Netmail and Echomail with quote highlighting, kludges, and codepages (CP437, CP858, CP850, CP1252, LATIN-9, CP866, CP1251, UTF-8)\n• Local FidoNet Address Book and Nodelist with live recipient autocomplete while composing Netmail\n• Automatic scheduled polling at configurable daily times\n• In-app Settings for your node number, boss node number, and all preferences\n• Fully translated into Dutch (Nederlands) and English",
+      "localizedDescription": "AfterShock for iOS is a native FidoNet point mailer and message reader.\n\n• Poll your FidoNet boss via Binkp (binkd) with CRAM-MD5 & plain-text authentication\n• Process FTS-0001 / FSC-0039 Type 2+ .PKT packets and ZIP ARCmail bundles (.mo0–.su9)\n• Read & write Netmail and Echomail with quote highlighting, kludges, and codepages (CP437, CP858, CP850, CP1252, LATIN-9, CP866, CP1251, UTF-8)\n• Local FidoNet Address Book and Nodelist with live recipient autocomplete while composing Netmail\n• Automatic scheduled polling at configurable daily times\n• In-app Settings for your node number, boss node number, and all preferences\n• Fully translated into Dutch (Nederlands) and English, with localized Binkp & Tosser console logs across all supported languages",
       "iconURL": "https://raw.githubusercontent.com/ruditimmermans/aftershock-ios/master/Aftershock/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "tintColor": "15337F",
       "category": "utilities",
@@ -317,6 +317,15 @@
     }
   ],
   "news": [
+    {
+      "title": "AfterShock iOS 2.3 Released",
+      "identifier": "aftershock-ios-2.3",
+      "caption": "Translates the main screen's visible Binkd (Binkp) and Tosser polling logs, along with console status, scheduler, and notification messages, into English, Dutch, and Russian.",
+      "date": "2027-01-01T04:16:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
     {
       "title": "AfterShock iOS 2.2 Released",
       "identifier": "aftershock-ios-2.2",

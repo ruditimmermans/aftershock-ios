@@ -933,7 +933,10 @@ public final class NodelistManager {
         }
         postStateChangedNotification()
 
-        logger("Nodelist: downloading latest nodelist from \(downloadURL.absoluteString)…")
+        logger(String(
+            format: NSLocalizedString("Nodelist: downloading latest nodelist from %@…", comment: ""),
+            downloadURL.absoluteString
+        ))
         fetchNodelistData(from: downloadURL, originalSource: effectiveSource, allowHTMLFallback: true) { [weak self] result in
             guard let self = self else { return }
             self.accessQueue.sync {
@@ -943,9 +946,16 @@ public final class NodelistManager {
 
             switch result {
             case .success(let meta):
-                self.logger("Nodelist: updated \(meta.filename) (\(meta.nodeCount) nodes)")
+                self.logger(String(
+                    format: NSLocalizedString("Nodelist: updated %@ (%d nodes)", comment: ""),
+                    meta.filename,
+                    meta.nodeCount
+                ))
             case .failure(let error):
-                self.logger("Nodelist: update failed — \(error.localizedDescription)")
+                self.logger(String(
+                    format: NSLocalizedString("Nodelist: update failed — %@", comment: ""),
+                    error.localizedDescription
+                ))
             }
 
             DispatchQueue.main.async {
@@ -961,7 +971,7 @@ public final class NodelistManager {
         completion: @escaping (Result<NodelistMetadata, Error>) -> Void
     ) {
         var request = URLRequest(url: url)
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.2"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.3"
         request.setValue("AfterShock-iOS/\(version)", forHTTPHeaderField: "User-Agent")
 
         let task = session.dataTask(with: request) { [weak self] data, response, error in

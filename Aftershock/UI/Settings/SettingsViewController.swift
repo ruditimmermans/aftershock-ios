@@ -235,7 +235,13 @@ final class SettingsViewController: UITableViewController {
             MailNotificationManager.shared.updateApplicationBadge(settings: validated)
             let nodeStr = validated.primaryAddress?.string4D ?? "-"
             let bossStr = validated.uplinkFtnAddress.string4D
-            Logger.instance.log(message: "Settings saved: Node \(nodeStr) -> Boss \(bossStr) (\(validated.uplinkInetAddress):\(validated.uplinkInetPort))")
+            Logger.instance.log(message: String(
+                format: NSLocalizedString("Settings saved: Node %@ -> Boss %@ (%@:%d)", comment: ""),
+                nodeStr,
+                bossStr,
+                validated.uplinkInetAddress,
+                validated.uplinkInetPort
+            ))
 
             let alert = UIAlertController(
                 title: NSLocalizedString("Settings Saved", comment: ""),

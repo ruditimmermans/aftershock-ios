@@ -26,15 +26,15 @@ public enum ZipBundleError: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .invalidZipArchive:
-            return "Invalid or corrupt ZIP mail bundle"
+            return NSLocalizedString("Invalid or corrupt ZIP mail bundle", comment: "")
         case .unsupportedCompressionMethod(let method):
-            return "Unsupported ZIP compression method: \(method)"
+            return String(format: NSLocalizedString("Unsupported ZIP compression method: %d", comment: ""), Int(method))
         case .decompressionFailed(let name):
-            return "Failed to decompress entry '\(name)'"
+            return String(format: NSLocalizedString("Failed to decompress entry '%@'", comment: ""), name)
         case .crcMismatch(let name):
-            return "CRC-32 checksum mismatch for entry '\(name)'"
+            return String(format: NSLocalizedString("CRC-32 checksum mismatch for entry '%@'", comment: ""), name)
         case .truncatedArchive:
-            return "ZIP mail bundle is truncated"
+            return NSLocalizedString("ZIP mail bundle is truncated", comment: "")
         }
     }
 }

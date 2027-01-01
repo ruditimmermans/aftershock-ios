@@ -24,19 +24,19 @@ public enum BinkpTransportError: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .dnsResolutionFailed(let host, let details):
-            return "Cannot resolve host '\(host)': \(details)"
+            return String(format: NSLocalizedString("Cannot resolve host '%@': %@", comment: ""), host, details)
         case .connectionFailed(let host, let port, let details):
-            return "Failed to connect to \(host):\(port) — \(details)"
+            return String(format: NSLocalizedString("Failed to connect to %@:%d — %@", comment: ""), host, port, details)
         case .timeout:
-            return "Connection timed out"
+            return NSLocalizedString("Connection timed out", comment: "")
         case .connectionClosed:
-            return "Remote host closed the connection"
+            return NSLocalizedString("Remote host closed the connection", comment: "")
         case .cancelled:
-            return "Poll cancelled by user"
+            return NSLocalizedString("Poll cancelled by user", comment: "")
         case .protocolError(let msg):
-            return "Binkp protocol error: \(msg)"
+            return String(format: NSLocalizedString("Binkp protocol error: %@", comment: ""), msg)
         case .ioError(let msg):
-            return "Socket I/O error: \(msg)"
+            return String(format: NSLocalizedString("Socket I/O error: %@", comment: ""), msg)
         }
     }
 }
@@ -143,7 +143,7 @@ public final class BinkpTCPSocket: BinkpTransport {
         }
         defer { freeaddrinfo(addrList) }
 
-        var lastErr = "unable to establish TCP connection"
+        var lastErr = NSLocalizedString("unable to establish TCP connection", comment: "")
         var ptr: UnsafeMutablePointer<addrinfo>? = addrList
 
         while let current = ptr {
@@ -184,7 +184,7 @@ public final class BinkpTCPSocket: BinkpTransport {
                     }
                     let remainingMs = remainingMilliseconds(until: deadline)
                     if remainingMs == 0 {
-                        lastErr = "timed out"
+                        lastErr = NSLocalizedString("timed out", comment: "")
                         break
                     }
                     var pfd = pollfd(fd: sock, events: Int16(POLLOUT), revents: 0)
@@ -256,11 +256,11 @@ public final class BinkpTCPSocket: BinkpTransport {
     public func readFrame(timeout: TimeInterval) throws -> BinkpFrame {
         let headerBytes = try readExact(count: 2, timeout: timeout)
         guard let header = BinkpFrame.decodeHeader(headerBytes) else {
-            throw BinkpTransportError.protocolError("Invalid frame header")
+            throw BinkpTransportError.protocolError(NSLocalizedString("Invalid frame header", comment: ""))
         }
         let payload = header.length > 0 ? try readExact(count: header.length, timeout: timeout) : Data()
         guard let frame = BinkpFrame.decode(isCommand: header.isCommand, payload: payload) else {
-            throw BinkpTransportError.protocolError("Unknown or empty Binkp command frame")
+            throw BinkpTransportError.protocolError(NSLocalizedString("Unknown or empty Binkp command frame", comment: ""))
         }
         return frame
     }

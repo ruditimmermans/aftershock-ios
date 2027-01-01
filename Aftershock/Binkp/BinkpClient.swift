@@ -20,17 +20,17 @@ public enum BinkpSessionError: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .missingLocalAddress:
-            return "No local FidoNet address configured"
+            return NSLocalizedString("No local FidoNet address configured", comment: "")
         case .remoteError(let msg):
-            return "Remote error (M_ERR): \(msg)"
+            return String(format: NSLocalizedString("Remote error (M_ERR): %@", comment: ""), msg)
         case .remoteBusy(let msg):
-            return "Remote busy (M_BSY): \(msg)"
+            return String(format: NSLocalizedString("Remote busy (M_BSY): %@", comment: ""), msg)
         case .authenticationFailed(let msg):
-            return "Authentication failed: \(msg)"
+            return String(format: NSLocalizedString("Authentication failed: %@", comment: ""), msg)
         case .unexpectedFrame(let msg):
-            return "Unexpected Binkp frame: \(msg)"
+            return String(format: NSLocalizedString("Unexpected Binkp frame: %@", comment: ""), msg)
         case .fileIOError(let msg):
-            return "File error: \(msg)"
+            return String(format: NSLocalizedString("File error: %@", comment: ""), msg)
         }
     }
 }
@@ -85,10 +85,15 @@ public final class BinkpClient {
         let timeout = TimeInterval(settings.connectionTimeout)
         var result = BinkpSessionResult()
 
-        logger("Binkp: connecting to \(settings.uplinkInetAddress):\(settings.uplinkInetPort) (boss \(settings.uplinkFtnAddress.string4D))...")
+        logger(String(
+            format: NSLocalizedString("Binkp: connecting to %@:%d (boss %@)...", comment: ""),
+            settings.uplinkInetAddress,
+            settings.uplinkInetPort,
+            settings.uplinkFtnAddress.string4D
+        ))
         try transport.connect(host: settings.uplinkInetAddress, port: settings.uplinkInetPort, timeout: timeout)
         defer { transport.close() }
-        logger("Binkp: TCP connection established")
+        logger(NSLocalizedString("Binkp: TCP connection established", comment: ""))
 
         // 1. Send our station metadata and M_ADR
         try sendLocalIntroduction(timeout: timeout)
@@ -105,7 +110,7 @@ public final class BinkpClient {
                 handleRemoteNul(info, result: &result, cramChallengeHex: &cramChallengeHex, remoteIsBinkp11: &remoteIsBinkp11)
             case .command(.mAdr, let adrLine):
                 result.remoteAddresses = adrLine.split(whereSeparator: { $0.isWhitespace }).map { String($0) }
-                logger("Binkp: remote ADR: \(adrLine)")
+                logger(String(format: NSLocalizedString("Binkp: remote ADR: %@", comment: ""), adrLine))
                 verifyRemoteBossAddress(result.remoteAddresses)
                 gotRemoteAdr = true
             case .command(.mErr, let msg):
@@ -113,7 +118,7 @@ public final class BinkpClient {
             case .command(.mBsy, let msg):
                 throw BinkpSessionError.remoteBusy(msg)
             default:
-                logger("Binkp: ignoring pre-ADR frame \(frame)")
+                logger(String(format: NSLocalizedString("Binkp: ignoring pre-ADR frame %@", comment: ""), String(describing: frame)))
             }
         }
 
@@ -125,11 +130,15 @@ public final class BinkpClient {
            pwd != "-",
            let cramResponse = FidoCrypto.binkpCramMD5Response(challengeHex: challenge, password: pwd) {
             result.usedCramMD5 = true
-            logger("Binkp: authenticating via CRAM-MD5")
+            logger(NSLocalizedString("Binkp: authenticating via CRAM-MD5", comment: ""))
             try transport.writeFrame(.command(.mPwd, cramResponse), timeout: timeout)
         } else {
             let plainPwd = pwd.isEmpty ? "-" : pwd
-            logger("Binkp: authenticating (\(plainPwd == "-" ? "unprotected" : "plain password"))")
+            if plainPwd == "-" {
+                logger(NSLocalizedString("Binkp: authenticating (unprotected)", comment: ""))
+            } else {
+                logger(NSLocalizedString("Binkp: authenticating (plain password)", comment: ""))
+            }
             try transport.writeFrame(.command(.mPwd, plainPwd), timeout: timeout)
         }
 
@@ -141,7 +150,11 @@ public final class BinkpClient {
             case .command(.mOk, let okMsg):
                 let trimmed = okMsg.trimmingCharacters(in: .whitespacesAndNewlines)
                 result.isSecure = trimmed.lowercased().contains("secure") && !trimmed.lowercased().contains("non-secure")
-                logger("Binkp: authenticated (\(trimmed.isEmpty ? "ok" : trimmed))")
+                if trimmed.isEmpty {
+                    logger(NSLocalizedString("Binkp: authenticated (ok)", comment: ""))
+                } else {
+                    logger(String(format: NSLocalizedString("Binkp: authenticated (%@)", comment: ""), trimmed))
+                }
                 authenticated = true
             case .command(.mNul, let info):
                 handleRemoteNul(info, result: &result, cramChallengeHex: &cramChallengeHex, remoteIsBinkp11: &remoteIsBinkp11)
@@ -159,7 +172,7 @@ public final class BinkpClient {
 
         result.duration = Date().timeIntervalSince(startTime)
         logger(String(
-            format: "Binkp: session complete in %.1fs (sent: %d file(s) / %lld B, recv: %d file(s) / %lld B)",
+            format: NSLocalizedString("Binkp: session complete in %.1fs (sent: %d file(s) / %lld B, recv: %d file(s) / %lld B)", comment: ""),
             result.duration,
             result.sentFiles.count,
             result.bytesSent,
@@ -172,7 +185,7 @@ public final class BinkpClient {
     // MARK: - Handshake Helpers
 
     private func sendLocalIntroduction(timeout: TimeInterval) throws {
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.2"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.3"
         let rfcDate = BinkpClient.formatBinkpTime(Date())
 
         try transport.writeFrame(.command(.mNul, "SYS \(settings.stationName)"), timeout: timeout)
@@ -183,7 +196,7 @@ public final class BinkpClient {
         try transport.writeFrame(.command(.mNul, "VER AfterShock-iOS/\(version) binkp/1.1"), timeout: timeout)
 
         let addrList = settings.ftnAddresses.map { $0.string5D }.joined(separator: " ")
-        logger("Binkp: sending ADR \(addrList)")
+        logger(String(format: NSLocalizedString("Binkp: sending ADR %@", comment: ""), addrList))
         try transport.writeFrame(.command(.mAdr, addrList), timeout: timeout)
     }
 
@@ -196,19 +209,19 @@ public final class BinkpClient {
         let trimmed = info.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.hasPrefix("SYS ") {
             result.remoteSystemName = String(trimmed.dropFirst(4))
-            logger("Binkp: remote SYS: \(result.remoteSystemName)")
+            logger(String(format: NSLocalizedString("Binkp: remote SYS: %@", comment: ""), result.remoteSystemName))
         } else if trimmed.hasPrefix("ZYZ ") {
             result.remoteSysop = String(trimmed.dropFirst(4))
-            logger("Binkp: remote ZYZ: \(result.remoteSysop)")
+            logger(String(format: NSLocalizedString("Binkp: remote ZYZ: %@", comment: ""), result.remoteSysop))
         } else if trimmed.hasPrefix("LOC ") {
             result.remoteLocation = String(trimmed.dropFirst(4))
-            logger("Binkp: remote LOC: \(result.remoteLocation)")
+            logger(String(format: NSLocalizedString("Binkp: remote LOC: %@", comment: ""), result.remoteLocation))
         } else if trimmed.hasPrefix("VER ") {
             result.remoteVersion = String(trimmed.dropFirst(4))
             if result.remoteVersion.lowercased().contains("binkp/1.1") {
                 remoteIsBinkp11 = true
             }
-            logger("Binkp: remote VER: \(result.remoteVersion)")
+            logger(String(format: NSLocalizedString("Binkp: remote VER: %@", comment: ""), result.remoteVersion))
         } else if trimmed.hasPrefix("OPT ") {
             let optTokens = trimmed.dropFirst(4).split(whereSeparator: { $0.isWhitespace })
             for token in optTokens {
@@ -217,9 +230,9 @@ public final class BinkpClient {
                     cramChallengeHex = String(s.dropFirst("CRAM-MD5-".count))
                 }
             }
-            logger("Binkp: remote OPT: \(trimmed.dropFirst(4))")
+            logger(String(format: NSLocalizedString("Binkp: remote OPT: %@", comment: ""), String(trimmed.dropFirst(4))))
         } else if !trimmed.isEmpty {
-            logger("Binkp: remote NUL: \(trimmed)")
+            logger(String(format: NSLocalizedString("Binkp: remote NUL: %@", comment: ""), trimmed))
         }
     }
 
@@ -230,7 +243,11 @@ public final class BinkpClient {
             return parsed.matches4D(expected)
         }
         if !matched && !remoteAddrs.isEmpty {
-            logger("Binkp: warning — expected boss \(expected.string4D), remote presented \(remoteAddrs.joined(separator: " "))")
+            logger(String(
+                format: NSLocalizedString("Binkp: warning — expected boss %@, remote presented %@", comment: ""),
+                expected.string4D,
+                remoteAddrs.joined(separator: " ")
+            ))
         }
     }
 
@@ -260,7 +277,9 @@ public final class BinkpClient {
 
         func write(_ data: Data) throws {
             guard !isClosed else {
-                throw BinkpSessionError.fileIOError("Temporary file handle already closed for \(info.filename)")
+                throw BinkpSessionError.fileIOError(
+                    String(format: NSLocalizedString("Temporary file handle already closed for %@", comment: ""), info.filename)
+                )
             }
             if #available(iOS 13.4, *) {
                 try handle.write(contentsOf: data)
@@ -349,7 +368,11 @@ public final class BinkpClient {
             // 3. Send next outbound header or data chunk
             if var out = activeOutbound {
                 if !out.headerSent {
-                    logger("Binkp: sending \(out.info.filename) (\(out.info.size) bytes)")
+                    logger(String(
+                        format: NSLocalizedString("Binkp: sending %@ (%lld bytes)", comment: ""),
+                        out.info.filename,
+                        out.info.size
+                    ))
                     try transport.writeFrame(.command(.mFile, out.info.formatArgument(includeOffset: true)), timeout: timeout)
                     out.headerSent = true
                     if out.data.isEmpty {
@@ -450,7 +473,7 @@ public final class BinkpClient {
         switch frame {
         case .command(.mFile, let args):
             guard let info = BinkpFileInfo.parse(args) else {
-                logger("Binkp: ignoring malformed M_FILE: \(args)")
+                logger(String(format: NSLocalizedString("Binkp: ignoring malformed M_FILE: %@", comment: ""), args))
                 return false
             }
 
@@ -468,26 +491,39 @@ public final class BinkpClient {
                 return false
             }
 
-            logger("Binkp: receiving \(info.filename) (\(info.size) bytes)")
+            logger(String(
+                format: NSLocalizedString("Binkp: receiving %@ (%lld bytes)", comment: ""),
+                info.filename,
+                info.size
+            ))
 
             if info.size == 0 {
                 let savedURL = try storage.saveInboundFile(data: Data(), filename: info.filename)
                 result.receivedFiles.append(savedURL)
                 try transport.writeFrame(.command(.mGot, info.formatArgument(includeOffset: false)), timeout: timeout)
-                logger("Binkp: received \(info.filename) (0 bytes)")
+                logger(String(
+                    format: NSLocalizedString("Binkp: received %@ (%lld bytes)", comment: ""),
+                    info.filename,
+                    info.size
+                ))
                 return false
             }
 
             let tempURL = storage.temporaryInboundURL(for: info.filename)
             guard FileManager.default.createFile(atPath: tempURL.path, contents: nil, attributes: nil),
                   let handle = try? FileHandle(forWritingTo: tempURL) else {
-                throw BinkpSessionError.fileIOError("Cannot open temporary file for \(info.filename)")
+                throw BinkpSessionError.fileIOError(
+                    String(format: NSLocalizedString("Cannot open temporary file for %@", comment: ""), info.filename)
+                )
             }
             activeInbound = InboundTransfer(info: info, tempURL: tempURL, handle: handle)
 
         case .data(let chunk):
             guard let inbound = activeInbound else {
-                logger("Binkp: ignoring unexpected data frame (\(chunk.count) bytes) with no active M_FILE")
+                logger(String(
+                    format: NSLocalizedString("Binkp: ignoring unexpected data frame (%d bytes) with no active M_FILE", comment: ""),
+                    chunk.count
+                ))
                 return false
             }
             let remaining = max(Int64(0), inbound.info.size - inbound.bytesWritten)
@@ -505,7 +541,11 @@ public final class BinkpClient {
                 let savedURL = try storage.moveIntoInbound(from: inbound.tempURL, filename: inbound.info.filename)
                 result.receivedFiles.append(savedURL)
                 try transport.writeFrame(.command(.mGot, inbound.info.formatArgument(includeOffset: false)), timeout: timeout)
-                logger("Binkp: received \(inbound.info.filename) (\(inbound.info.size) bytes)")
+                logger(String(
+                    format: NSLocalizedString("Binkp: received %@ (%lld bytes)", comment: ""),
+                    inbound.info.filename,
+                    inbound.info.size
+                ))
             }
 
         case .command(.mGot, let args):
@@ -514,21 +554,32 @@ public final class BinkpClient {
                 if gotInfo == nil || gotInfo?.filename == out.info.filename {
                     storage.removeOutboundFile(at: out.url)
                     result.sentFiles.append(out.info.filename)
-                    logger("Binkp: boss confirmed receipt (M_GOT) of \(out.info.filename)")
+                    logger(String(
+                        format: NSLocalizedString("Binkp: boss confirmed receipt (M_GOT) of %@", comment: ""),
+                        out.info.filename
+                    ))
                     activeOutbound = nil
                 }
             }
 
         case .command(.mSkip, let args):
             if let out = activeOutbound {
-                logger("Binkp: boss skipped \(out.info.filename) (\(args)); keeping in outbox")
+                logger(String(
+                    format: NSLocalizedString("Binkp: boss skipped %@ (%@); keeping in outbox", comment: ""),
+                    out.info.filename,
+                    args
+                ))
                 activeOutbound = nil
             }
 
         case .command(.mGet, let args):
             if var out = activeOutbound, let req = BinkpFileInfo.parse(args), req.filename == out.info.filename {
                 let newOffset = Int(max(0, min(Int64(out.data.count), req.offset ?? 0)))
-                logger("Binkp: boss requested \(out.info.filename) from offset \(newOffset)")
+                logger(String(
+                    format: NSLocalizedString("Binkp: boss requested %@ from offset %d", comment: ""),
+                    out.info.filename,
+                    newOffset
+                ))
                 out.offset = newOffset
                 out.dataCompleted = (newOffset >= out.data.count)
                 let resumeInfo = BinkpFileInfo(
@@ -547,7 +598,7 @@ public final class BinkpClient {
 
         case .command(.mNul, let info):
             if !info.isEmpty {
-                logger("Binkp: remote NUL: \(info)")
+                logger(String(format: NSLocalizedString("Binkp: remote NUL: %@", comment: ""), info))
             }
 
         case .command(.mErr, let msg):
@@ -557,7 +608,7 @@ public final class BinkpClient {
             throw BinkpSessionError.remoteBusy(msg)
 
         default:
-            logger("Binkp: ignoring frame \(frame)")
+            logger(String(format: NSLocalizedString("Binkp: ignoring frame %@", comment: ""), String(describing: frame)))
         }
 
         return false

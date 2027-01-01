@@ -2011,6 +2011,189 @@ class BinkpAndPacketTests: XCTestCase {
         XCTAssertNil(loaded[0].receivedDate)
         reloadedStorage.flushPendingWrites()
     }
+
+    // MARK: - Console, Binkp & Tosser Log Localization Tests
+
+    func testBinkpAndTosserLogLocalizationAcrossSupportedLanguages() throws {
+        let appBundle = Bundle(for: BinkpClient.self)
+        let requiredNoArgKeys = [
+            "Poll/toss already in progress",
+            "Cancelling Binkp session...",
+            "Binkp: TCP connection established",
+            "Binkp: authenticating via CRAM-MD5",
+            "Binkp: authenticating (unprotected)",
+            "Binkp: authenticating (plain password)",
+            "Binkp: authenticated (ok)",
+            "No local FidoNet address configured",
+            "Connection timed out",
+            "Remote host closed the connection",
+            "Poll cancelled by user",
+            "unable to establish TCP connection",
+            "timed out",
+            "Invalid frame header",
+            "Unknown or empty Binkp command frame",
+            "Tosser: no files in inbound queue",
+            "Invalid or corrupt ZIP mail bundle",
+            "ZIP mail bundle is truncated",
+            "Packet file is shorter than the 58-byte FTS-0001 header",
+            "Scheduler: running background scheduled poll",
+            "Scheduler: background poll expired by iOS",
+            "Notifications: skipped alert (disabled in iOS Settings)"
+        ]
+
+        let formattedChecks: [(key: String, args: [CVarArg])] = [
+            ("Ready: Node %@ -> Boss %@ (%@:%d)", ["2:292/854.1", "2:292/854", "boss.example.org", 24554]),
+            ("Settings saved: Node %@ -> Boss %@ (%@:%d)", ["2:292/854.1", "2:292/854", "boss.example.org", 24554]),
+            ("Settings error: %@", ["Missing node"]),
+            ("Poll failed: %@", ["Timed out"]),
+            ("Binkp: connecting to %@:%d (boss %@)...", ["boss.example.org", 24554, "2:292/854"]),
+            ("Binkp: sending ADR %@", ["2:292/854.1@fidonet"]),
+            ("Binkp: remote ADR: %@", ["2:292/854@fidonet"]),
+            ("Binkp: remote SYS: %@", ["Mock BBS"]),
+            ("Binkp: remote ZYZ: %@", ["Sysop"]),
+            ("Binkp: remote LOC: %@", ["Belgium"]),
+            ("Binkp: remote VER: %@", ["binkd/1.1"]),
+            ("Binkp: remote OPT: %@", ["CRAM-MD5-00"]),
+            ("Binkp: remote NUL: %@", ["TIME"]),
+            ("Binkp: ignoring pre-ADR frame %@", ["M_NUL"]),
+            ("Binkp: authenticated (%@)", ["secure"]),
+            ("Binkp: warning — expected boss %@, remote presented %@", ["2:292/854", "2:292/100"]),
+            ("Binkp: sending %@ (%lld bytes)", ["out.pkt", Int64(512)]),
+            ("Binkp: ignoring malformed M_FILE: %@", ["bad"]),
+            ("Binkp: receiving %@ (%lld bytes)", ["in.pkt", Int64(256)]),
+            ("Binkp: received %@ (%lld bytes)", ["in.pkt", Int64(256)]),
+            ("Binkp: ignoring unexpected data frame (%d bytes) with no active M_FILE", [32]),
+            ("Binkp: boss confirmed receipt (M_GOT) of %@", ["out.pkt"]),
+            ("Binkp: boss skipped %@ (%@); keeping in outbox", ["out.pkt", "busy"]),
+            ("Binkp: boss requested %@ from offset %d", ["out.pkt", 128]),
+            ("Binkp: ignoring frame %@", ["M_EOB"]),
+            ("Binkp: session complete in %.1fs (sent: %d file(s) / %lld B, recv: %d file(s) / %lld B)", [1.5, 1, Int64(512), 2, Int64(1024)]),
+            ("Remote error (M_ERR): %@", ["Denied"]),
+            ("Remote busy (M_BSY): %@", ["Wait"]),
+            ("Authentication failed: %@", ["Bad pwd"]),
+            ("Unexpected Binkp frame: %@", ["M_EOB"]),
+            ("File error: %@", ["I/O"]),
+            ("Temporary file handle already closed for %@", ["in.pkt"]),
+            ("Cannot open temporary file for %@", ["in.pkt"]),
+            ("Cannot resolve host '%@': %@", ["boss.example.org", "NXDOMAIN"]),
+            ("Failed to connect to %@:%d — %@", ["boss.example.org", 24554, "Refused"]),
+            ("Binkp protocol error: %@", ["Bad frame"]),
+            ("Socket I/O error: %@", ["Broken pipe"]),
+            ("Tosser: scanning %d inbound file(s)...", [3]),
+            ("Tosser: failed to read %@", ["bad.pkt"]),
+            ("Tosser: saved non-packet file %@ to files/", ["file.tic"]),
+            ("Tosser done: %d pkt(s), %d msg(s) tossed, %d dupe(s), %d bad", [2, 10, 1, 0]),
+            ("Imported %@ (%d bytes)", ["in.pkt", 256]),
+            ("Tosser: unpacked bundle %@ (%d entry/entries)", ["0000fffe.mo0", 2]),
+            ("Tosser: skipping non-pkt entry %@ in %@", ["readme.txt", "0000fffe.mo0"]),
+            ("Tosser: bundle error in %@: %@", ["0000fffe.mo0", "Corrupt"]),
+            ("Tosser: %@ from %@ (%d msg)", ["0000fffe.mo0:a.pkt", "2:292/854", 5]),
+            ("Tosser: invalid packet %@: %@", ["bad.pkt", "Truncated"]),
+            ("Packed outbound %@ -> %@ (%d bytes)", ["Netmail", "12345678.pkt", 300]),
+            ("Unsupported ZIP compression method: %d", [9]),
+            ("Failed to decompress entry '%@'", ["a.pkt"]),
+            ("CRC-32 checksum mismatch for entry '%@'", ["a.pkt"]),
+            ("Unsupported FidoNet packet version: %d", [3]),
+            ("Malformed packed message header at offset %d", [58]),
+            ("Unexpected end of packet while reading message at offset %d", [100]),
+            ("Scheduler: background refresh scheduling skipped (%@)", ["Denied"]),
+            ("Scheduler: skipped scheduled poll (%@) because another poll is active", ["08:00"]),
+            ("Scheduler: starting scheduled poll (%@)", ["08:00"]),
+            ("Notifications: authorization error (%@)", ["Denied"]),
+            ("Notifications: failed to schedule alert (%@)", ["Error"]),
+            ("%d Netmail", [2]),
+            ("%d Echomail", [4]),
+            ("Notifications: delivered alert for %@", ["2 Netmail"]),
+            ("Nodelist: downloading latest nodelist from %@…", ["https://nodelist.fidonet.cc"]),
+            ("Nodelist: updated %@ (%d nodes)", ["nodelist.360", 1200]),
+            ("Nodelist: update failed — %@", ["Timeout"])
+        ]
+
+        var tables: [String: [String: String]] = [:]
+        for lang in ["en", "nl", "ru"] {
+            let lprojPath = try XCTUnwrap(appBundle.path(forResource: lang, ofType: "lproj"), "Missing \(lang).lproj")
+            let stringsPath = (lprojPath as NSString).appendingPathComponent("Localizable.strings")
+            let dict = try XCTUnwrap(NSDictionary(contentsOfFile: stringsPath) as? [String: String], "Unable to load \(lang) Localizable.strings")
+            tables[lang] = dict
+
+            for key in requiredNoArgKeys {
+                let value = dict[key]
+                XCTAssertNotNil(value, "Missing key '\(key)' in \(lang).lproj")
+                XCTAssertFalse((value ?? "").isEmpty, "Empty value for '\(key)' in \(lang).lproj")
+            }
+
+            for item in formattedChecks {
+                let template = try XCTUnwrap(dict[item.key], "Missing format key '\(item.key)' in \(lang).lproj")
+                let formatted = String(format: template, arguments: item.args)
+                XCTAssertFalse(formatted.isEmpty, "Formatted output empty for '\(item.key)' in \(lang).lproj")
+            }
+        }
+
+        // Dutch and Russian translations must actually differ from English for user-facing Binkp & Tosser logs
+        let enTable = try XCTUnwrap(tables["en"])
+        let nlTable = try XCTUnwrap(tables["nl"])
+        let ruTable = try XCTUnwrap(tables["ru"])
+        let translatedSampleKeys = [
+            "Binkp: TCP connection established",
+            "Binkp: authenticating via CRAM-MD5",
+            "Binkp: session complete in %.1fs (sent: %d file(s) / %lld B, recv: %d file(s) / %lld B)",
+            "Tosser: no files in inbound queue",
+            "Tosser: scanning %d inbound file(s)...",
+            "Tosser done: %d pkt(s), %d msg(s) tossed, %d dupe(s), %d bad"
+        ]
+        for key in translatedSampleKeys {
+            XCTAssertNotEqual(nlTable[key], enTable[key], "Dutch translation missing for '\(key)'")
+            XCTAssertNotEqual(ruTable[key], enTable[key], "Russian translation missing for '\(key)'")
+        }
+
+        // Verify live BinkpClient + PacketProcessor logger outputs match NSLocalizedString templates
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let settings = InstanceSettings()
+        settings.sysopName = "Rudi Timmermans"
+        settings.stationName = "AfterShock Point"
+        settings.location = "Belgium"
+        settings.ftnAddresses = [try FTNAddress(address: "2:292/854.1@fidonet")]
+        settings.uplinkFtnAddress = try FTNAddress(address: "2:292/854@fidonet")
+        settings.uplinkInetAddress = "boss.example.org"
+        settings.uplinkInetPort = 24554
+        settings.useCramMD5 = false
+
+        let mockTransport = MockBinkpTransport(
+            initialIncoming: [
+                .command(.mNul, "SYS Mock Boss"),
+                .command(.mNul, "VER binkd/1.1a binkp/1.1"),
+                .command(.mAdr, "2:292/854@fidonet")
+            ],
+            onWrite: { frame, transport in
+                if case .command(.mPwd, _) = frame {
+                    transport.enqueueIncoming([
+                        .command(.mOk, "secure"),
+                        .command(.mEob, "")
+                    ])
+                }
+            }
+        )
+
+        var binkpLogs: [String] = []
+        let client = BinkpClient(settings: settings, storage: storage, transport: mockTransport) { line in
+            binkpLogs.append(line)
+        }
+        _ = try client.poll()
+
+        XCTAssertTrue(binkpLogs.contains(NSLocalizedString("Binkp: TCP connection established", comment: "")))
+        XCTAssertTrue(binkpLogs.contains(String(
+            format: NSLocalizedString("Binkp: remote SYS: %@", comment: ""),
+            "Mock Boss"
+        )))
+
+        var tosserLogs: [String] = []
+        let processor = PacketProcessor(storage: storage) { line in
+            tosserLogs.append(line)
+        }
+        _ = processor.processInboundDirectory(settings: settings)
+        XCTAssertTrue(tosserLogs.contains(NSLocalizedString("Tosser: no files in inbound queue", comment: "")))
+    }
 }
+
 
 
