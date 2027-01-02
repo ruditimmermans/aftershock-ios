@@ -77,21 +77,33 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
     private func setupActionBar() {
         AfterShockTheme.configureActionBar(for: self, title: "AfterShock", showBack: false)
 
-        let overflowItem = UIBarButtonItem(
-            image: AfterShockIcons.overflowMenuIcon(),
-            style: .plain,
-            target: self,
-            action: #selector(overflowMenuTapped)
-        )
-        overflowItem.accessibilityLabel = NSLocalizedString("More options", comment: "")
+        let overflowTitle = NSLocalizedString("More options", comment: "")
+        let overflowItem: UIBarButtonItem
+        if #available(iOS 14.0, *) {
+            overflowItem = UIBarButtonItem(
+                image: AfterShockIcons.overflowMenuIcon(),
+                menu: makeOverflowMenu()
+            )
+        } else {
+            overflowItem = UIBarButtonItem(
+                image: AfterShockIcons.overflowMenuIcon(),
+                style: .plain,
+                target: self,
+                action: #selector(overflowMenuTapped)
+            )
+        }
+        overflowItem.title = overflowTitle
+        overflowItem.accessibilityLabel = overflowTitle
 
+        let settingsTitle = NSLocalizedString("Settings", comment: "")
         let settingsItem = UIBarButtonItem(
             image: AfterShockIcons.settingsSlidersIcon(),
             style: .plain,
             target: self,
             action: #selector(settingsTapped)
         )
-        settingsItem.accessibilityLabel = NSLocalizedString("Settings", comment: "")
+        settingsItem.title = settingsTitle
+        settingsItem.accessibilityLabel = settingsTitle
 
         navigationItem.rightBarButtonItems = [overflowItem, settingsItem]
     }
@@ -213,6 +225,50 @@ class MainViewController: UIViewController, UIDocumentPickerDelegate {
     @objc private func settingsTapped() {
         let settingsVC = SettingsViewController()
         navigationController?.pushViewController(settingsVC, animated: true)
+    }
+
+    @available(iOS 14.0, *)
+    func makeOverflowMenu() -> UIMenu {
+        return UIMenu(title: "", children: [
+            UIAction(
+                title: NSLocalizedString("Address Book", comment: ""),
+                image: UIImage(systemName: "person.crop.rectangle.stack")
+            ) { [weak self] _ in
+                let abVC = AddressBookViewController(mode: .manage)
+                self?.navigationController?.pushViewController(abVC, animated: true)
+            },
+            UIAction(
+                title: NSLocalizedString("Nodelist", comment: ""),
+                image: UIImage(systemName: "globe")
+            ) { [weak self] _ in
+                let nlVC = NodelistViewController(mode: .browse)
+                self?.navigationController?.pushViewController(nlVC, animated: true)
+            },
+            UIAction(
+                title: NSLocalizedString("Toss Inbound Packets", comment: ""),
+                image: UIImage(systemName: "tray.and.arrow.down")
+            ) { _ in
+                PollManager.shared.tossInboundNow()
+            },
+            UIAction(
+                title: NSLocalizedString("Import .PKT or Mail Bundle", comment: ""),
+                image: UIImage(systemName: "doc.badge.plus")
+            ) { [weak self] _ in
+                self?.presentDocumentPicker()
+            },
+            UIAction(
+                title: NSLocalizedString("Clear Console", comment: ""),
+                image: UIImage(systemName: "trash")
+            ) { [weak self] _ in
+                self?.logger.clear()
+            },
+            UIAction(
+                title: NSLocalizedString("Settings", comment: ""),
+                image: UIImage(systemName: "slider.horizontal.3")
+            ) { [weak self] _ in
+                self?.settingsTapped()
+            }
+        ])
     }
 
     func makeOverflowMenuController() -> UIAlertController {

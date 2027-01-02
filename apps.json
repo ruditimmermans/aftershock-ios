@@ -418,6 +418,15 @@
   ],
   "news": [
     {
+      "title": "AfterShock iOS 2.8 Released",
+      "identifier": "aftershock-ios-2.8",
+      "caption": "Sorts incoming Echomail and Netmail by most recently received date so newly tossed messages always appear at the top, and fixes the navigation bar ellipsis menu with titled bar items and native iOS menus.",
+      "date": "2027-01-02T17:12:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
+    {
       "title": "AfterShock iOS 2.7 Released",
       "identifier": "aftershock-ios-2.7",
       "caption": "Adds manual and optional monthly automatic cleanup for Echomail and Netmail in Settings, removing read messages older than 30 days while keeping unread messages, unsent outbound mail, and echo area subscriptions intact.",

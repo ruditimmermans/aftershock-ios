@@ -42,12 +42,16 @@ final class ScheduledPollTimesViewController: UITableViewController {
             showBack: true
         )
 
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
+        let addTitle = NSLocalizedString("Add", comment: "")
+        let addItem = UIBarButtonItem(
             image: AfterShockIcons.addIcon(),
             style: .plain,
             target: self,
             action: #selector(addTimeTapped)
         )
+        addItem.title = addTitle
+        addItem.accessibilityLabel = addTitle
+        navigationItem.rightBarButtonItem = addItem
     }
 
     // MARK: - Actions

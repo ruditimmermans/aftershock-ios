@@ -732,7 +732,13 @@ public struct FidoPacket {
             "EEE dd MMM yyyy HH:mm:ss",
             "EEE dd MMM yyyy HH:mm",
             "dd MMM yy HH:mm",
-            "dd MMM yyyy HH:mm"
+            "dd MMM yyyy HH:mm",
+            "d MMM yy HH:mm:ss",
+            "d MMM yyyy HH:mm:ss",
+            "EEE d MMM yy HH:mm:ss",
+            "EEE d MMM yy HH:mm",
+            "d MMM yy HH:mm",
+            "d MMM yyyy HH:mm"
         ]
         let posixLocale = Locale(identifier: "en_US_POSIX")
         let cal = Calendar(identifier: .gregorian)

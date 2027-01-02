@@ -65,12 +65,15 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
                 target: self,
                 action: #selector(cancelPickerTapped)
             )
+            let addTitle = NSLocalizedString("Add", comment: "")
             let addItem = UIBarButtonItem(
                 image: AfterShockIcons.addIcon(),
                 style: .plain,
                 target: self,
                 action: #selector(addEntryTapped)
             )
+            addItem.title = addTitle
+            addItem.accessibilityLabel = addTitle
             let nodelistItem = UIBarButtonItem(
                 title: NSLocalizedString("Nodelist", comment: ""),
                 style: .plain,
@@ -84,12 +87,15 @@ final class AddressBookViewController: UITableViewController, UISearchResultsUpd
                 title: NSLocalizedString("Address Book", comment: ""),
                 showBack: true
             )
+            let addTitle = NSLocalizedString("Add", comment: "")
             let addItem = UIBarButtonItem(
                 image: AfterShockIcons.addIcon(),
                 style: .plain,
                 target: self,
                 action: #selector(addEntryTapped)
             )
+            addItem.title = addTitle
+            addItem.accessibilityLabel = addTitle
             let addBossItem = UIBarButtonItem(
                 title: NSLocalizedString("Add Boss", comment: ""),
                 style: .plain,

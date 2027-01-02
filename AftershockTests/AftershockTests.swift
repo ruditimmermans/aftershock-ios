@@ -33,7 +33,7 @@ class AftershockTests: XCTestCase {
     }
 
     func testAboutViewControllerAndVersion() {
-        XCTAssertEqual(AboutViewController.appVersionString, "2.7")
+        XCTAssertEqual(AboutViewController.appVersionString, "2.8")
         XCTAssertEqual(AboutViewController.appDisplayName, "AfterShock IOS")
         XCTAssertEqual(
             AboutViewController.repositoryURLString,
@@ -773,6 +773,157 @@ class AftershockTests: XCTestCase {
         let reloadedNetCell = vc.tableView(vc.tableView, cellForRowAt: netPath)
         XCTAssertEqual((reloadedNetCell.accessoryView as? UISwitch)?.isOn, true)
         XCTAssertTrue(GlobalSettings.instance.currentMonthlyCleanNetmail)
+    }
+
+    func testNavigationBarItemsHaveTitlesAndEllipsisMenusWorkAcrossScreens() throws {
+        let now = Date()
+        let echoMsg = StoredMessage(
+            areaTag: "AFTERSHOCK",
+            fromName: "Tolik Vdovichev",
+            toName: "Rudi Timmermans",
+            fromAddress: "2:385/180",
+            toAddress: "2:292/140",
+            subject: "Re: Happy new year",
+            date: now.addingTimeInterval(-3600),
+            dateString: "02 Jan 27  16:13:00",
+            receivedDate: now,
+            body: "Hello Rudi!",
+            kludges: ["TZUTC: 0100"],
+            msgId: "2:385/180 6b392247",
+            replyId: nil
+        )
+        let netmailMsg = StoredMessage(
+            areaTag: MailStorage.netmailTag,
+            fromName: "Boss",
+            toName: "Rudi Timmermans",
+            fromAddress: "2:292/854",
+            toAddress: "2:292/140",
+            subject: "Private",
+            date: now,
+            dateString: "02 Jan 27  17:11:00",
+            receivedDate: now,
+            body: "Netmail body",
+            kludges: [],
+            msgId: "2:292/854 11112222",
+            replyId: nil
+        )
+        let dupMsg = StoredMessage(
+            areaTag: MailStorage.duplicateEchomailTag,
+            originalAreaTag: "FIDOTEST",
+            fromName: "Alice",
+            toName: "All",
+            fromAddress: "2:292/100",
+            toAddress: "2:292/854",
+            subject: "Dup",
+            date: now,
+            dateString: "02 Jan 27  17:11:00",
+            receivedDate: now,
+            body: "Dup body",
+            kludges: [],
+            msgId: "2:292/100 33334444",
+            replyId: nil
+        )
+
+        // 1. MessageDetailViewController bar items must all have non-empty titles (for iOS 26 overflow menu)
+        let echoDetailVC = MessageDetailViewController(message: echoMsg)
+        echoDetailVC.loadViewIfNeeded()
+
+        let rightItems = try XCTUnwrap(echoDetailVC.navigationItem.rightBarButtonItems)
+        XCTAssertEqual(rightItems.count, 4)
+        for item in rightItems {
+            XCTAssertFalse((item.title ?? "").isEmpty, "Bar button item missing title for overflow menu")
+            XCTAssertFalse((item.accessibilityLabel ?? "").isEmpty, "Bar button item missing accessibilityLabel")
+        }
+        XCTAssertEqual(rightItems.map { $0.title ?? "" }, [
+            NSLocalizedString("More options", comment: ""),
+            NSLocalizedString("Share", comment: ""),
+            NSLocalizedString("Forward", comment: ""),
+            NSLocalizedString("Reply", comment: "")
+        ])
+
+        if #available(iOS 14.0, *) {
+            let overflowMenu = try XCTUnwrap(rightItems[0].menu)
+            XCTAssertEqual(overflowMenu.children.map { $0.title }, [
+                NSLocalizedString("Show Kludges", comment: ""),
+                NSLocalizedString("Save Sender", comment: ""),
+                NSLocalizedString("Delete", comment: "")
+            ])
+            let deleteAction = try XCTUnwrap(overflowMenu.children.last as? UIAction)
+            XCTAssertTrue(deleteAction.attributes.contains(.destructive))
+
+            let forwardMenu = try XCTUnwrap(rightItems[2].menu)
+            XCTAssertEqual(forwardMenu.children.map { $0.title }, [
+                NSLocalizedString("Forward", comment: ""),
+                NSLocalizedString("Reply Privately via Netmail", comment: ""),
+                String(format: NSLocalizedString("Reply in %@", comment: ""), "AFTERSHOCK")
+            ])
+
+            let netDetailVC = MessageDetailViewController(message: netmailMsg)
+            netDetailVC.loadViewIfNeeded()
+            let netForwardMenu = try XCTUnwrap(netDetailVC.navigationItem.rightBarButtonItems?[2].menu)
+            XCTAssertEqual(netForwardMenu.children.map { $0.title }, [
+                NSLocalizedString("Forward", comment: "")
+            ])
+
+            let dupDetailVC = MessageDetailViewController(message: dupMsg)
+            dupDetailVC.loadViewIfNeeded()
+            let dupForwardMenu = try XCTUnwrap(dupDetailVC.navigationItem.rightBarButtonItems?[2].menu)
+            XCTAssertEqual(dupForwardMenu.children.map { $0.title }, [
+                NSLocalizedString("Forward", comment: ""),
+                NSLocalizedString("Reply Privately via Netmail", comment: ""),
+                String(format: NSLocalizedString("Reply in %@", comment: ""), "FIDOTEST")
+            ])
+        }
+
+        // 2. MessageListViewController, AreasViewController, MainViewController, AddressBookViewController, and ScheduledPollTimesViewController
+        let listVCs = [
+            MessageListViewController(areaTag: "AFTERSHOCK"),
+            MessageListViewController(areaTag: MailStorage.netmailTag),
+            MessageListViewController(areaTag: MailStorage.sentNetmailTag),
+            MessageListViewController(areaTag: MailStorage.duplicateEchomailTag)
+        ]
+        for listVC in listVCs {
+            listVC.loadViewIfNeeded()
+            let items = try XCTUnwrap(listVC.navigationItem.rightBarButtonItems)
+            for item in items {
+                XCTAssertFalse((item.title ?? "").isEmpty)
+                XCTAssertFalse((item.accessibilityLabel ?? "").isEmpty)
+            }
+            if #available(iOS 14.0, *) {
+                XCTAssertNotNil(items.first?.menu)
+            }
+        }
+
+        let areasVC = AreasViewController()
+        areasVC.loadViewIfNeeded()
+        let areasOverflow = try XCTUnwrap(areasVC.navigationItem.rightBarButtonItem)
+        XCTAssertFalse((areasOverflow.title ?? "").isEmpty)
+        if #available(iOS 14.0, *) {
+            XCTAssertNotNil(areasOverflow.menu)
+        }
+
+        let mainVC = MainViewController()
+        mainVC.loadViewIfNeeded()
+        let mainItems = try XCTUnwrap(mainVC.navigationItem.rightBarButtonItems)
+        for item in mainItems {
+            XCTAssertFalse((item.title ?? "").isEmpty)
+            XCTAssertFalse((item.accessibilityLabel ?? "").isEmpty)
+        }
+        if #available(iOS 14.0, *) {
+            XCTAssertNotNil(mainItems.first?.menu)
+        }
+
+        for abVC in [AddressBookViewController(mode: .manage), AddressBookViewController(mode: .select(onSelect: { _ in }))] {
+            abVC.loadViewIfNeeded()
+            for item in abVC.navigationItem.rightBarButtonItems ?? [] {
+                XCTAssertFalse((item.title ?? "").isEmpty)
+            }
+        }
+
+        let pollTimesVC = ScheduledPollTimesViewController(times: []) { _ in }
+        pollTimesVC.loadViewIfNeeded()
+        XCTAssertFalse((pollTimesVC.navigationItem.rightBarButtonItem?.title ?? "").isEmpty)
+        XCTAssertFalse((pollTimesVC.navigationItem.rightBarButtonItem?.accessibilityLabel ?? "").isEmpty)
     }
 
 }

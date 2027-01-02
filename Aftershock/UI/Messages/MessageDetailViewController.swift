@@ -19,6 +19,10 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
 
     private var pageViewController: UIPageViewController!
     private var actionBarHeader: AfterShockActionBarHeader?
+    private var overflowBarButtonItem: UIBarButtonItem?
+    private var shareBarButtonItem: UIBarButtonItem?
+    private var forwardBarButtonItem: UIBarButtonItem?
+    private var replyBarButtonItem: UIBarButtonItem?
 
     private var currentMessage: StoredMessage? {
         guard messages.indices.contains(currentIndex) else { return nil }
@@ -101,42 +105,160 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
 
     private func setupActionBar() {
         let areaTitle = currentMessage.map { displayTitle(for: $0.areaTag) } ?? "AfterShock"
-        actionBarHeader = AfterShockTheme.configureActionBar(for: self, title: areaTitle, showBack: true)
-
-        let overflowItem = UIBarButtonItem(
-            image: AfterShockIcons.overflowMenuIcon(),
-            style: .plain,
-            target: self,
-            action: #selector(overflowTapped)
+        actionBarHeader = AfterShockTheme.configureActionBar(
+            for: self,
+            title: areaTitle,
+            showBack: true,
+            compactTitle: true
         )
-        overflowItem.accessibilityLabel = NSLocalizedString("More options", comment: "")
 
+        let overflowTitle = NSLocalizedString("More options", comment: "")
+        let overflowItem: UIBarButtonItem
+        if #available(iOS 14.0, *) {
+            overflowItem = UIBarButtonItem(
+                image: AfterShockIcons.overflowMenuIcon(),
+                menu: makeOverflowMenu()
+            )
+        } else {
+            overflowItem = UIBarButtonItem(
+                image: AfterShockIcons.overflowMenuIcon(),
+                style: .plain,
+                target: self,
+                action: #selector(overflowTapped)
+            )
+        }
+        overflowItem.title = overflowTitle
+        overflowItem.accessibilityLabel = overflowTitle
+
+        let shareTitle = NSLocalizedString("Share", comment: "")
         let shareItem = UIBarButtonItem(
             image: AfterShockIcons.shareIcon(),
             style: .plain,
             target: self,
             action: #selector(shareTapped)
         )
-        shareItem.accessibilityLabel = NSLocalizedString("Share", comment: "")
+        shareItem.title = shareTitle
+        shareItem.accessibilityLabel = shareTitle
 
-        let forwardItem = UIBarButtonItem(
-            image: AfterShockIcons.forwardIcon(),
-            style: .plain,
-            target: self,
-            action: #selector(forwardMenuTapped)
-        )
-        forwardItem.accessibilityLabel = NSLocalizedString("Forward", comment: "")
+        let forwardTitle = NSLocalizedString("Forward", comment: "")
+        let forwardItem: UIBarButtonItem
+        if #available(iOS 14.0, *) {
+            forwardItem = UIBarButtonItem(
+                image: AfterShockIcons.forwardIcon(),
+                menu: makeForwardMenu()
+            )
+        } else {
+            forwardItem = UIBarButtonItem(
+                image: AfterShockIcons.forwardIcon(),
+                style: .plain,
+                target: self,
+                action: #selector(forwardMenuTapped)
+            )
+        }
+        forwardItem.title = forwardTitle
+        forwardItem.accessibilityLabel = forwardTitle
 
+        let replyTitle = NSLocalizedString("Reply", comment: "")
         let replyItem = UIBarButtonItem(
             image: AfterShockIcons.replyIcon(),
             style: .plain,
             target: self,
             action: #selector(replyTapped)
         )
-        replyItem.accessibilityLabel = NSLocalizedString("Reply", comment: "")
+        replyItem.title = replyTitle
+        replyItem.accessibilityLabel = replyTitle
+
+        overflowBarButtonItem = overflowItem
+        shareBarButtonItem = shareItem
+        forwardBarButtonItem = forwardItem
+        replyBarButtonItem = replyItem
 
         // Visually left-to-right: Reply | Forward | Share | Overflow
         navigationItem.rightBarButtonItems = [overflowItem, shareItem, forwardItem, replyItem]
+        refreshActionBarMenus()
+    }
+
+    private func refreshActionBarMenus() {
+        let hasMessage = (currentMessage != nil)
+        overflowBarButtonItem?.isEnabled = hasMessage
+        shareBarButtonItem?.isEnabled = hasMessage
+        forwardBarButtonItem?.isEnabled = hasMessage
+        replyBarButtonItem?.isEnabled = hasMessage
+        if #available(iOS 14.0, *) {
+            overflowBarButtonItem?.menu = makeOverflowMenu()
+            forwardBarButtonItem?.menu = makeForwardMenu()
+        }
+    }
+
+    @available(iOS 14.0, *)
+    func makeOverflowMenu() -> UIMenu {
+        guard currentMessage != nil else {
+            return UIMenu(title: "", children: [])
+        }
+        let kludgeTitle = showKludges
+            ? NSLocalizedString("Hide Kludges", comment: "")
+            : NSLocalizedString("Show Kludges", comment: "")
+        let kludgeAction = UIAction(
+            title: kludgeTitle,
+            image: UIImage(systemName: showKludges ? "eye.slash" : "eye")
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.showKludges.toggle()
+            self.refreshCurrentPage()
+            self.refreshActionBarMenus()
+        }
+
+        let saveSenderAction = UIAction(
+            title: NSLocalizedString("Save Sender", comment: ""),
+            image: UIImage(systemName: "person.crop.circle.badge.plus")
+        ) { [weak self] _ in
+            self?.saveSenderToAddressBook()
+        }
+
+        let deleteAction = UIAction(
+            title: NSLocalizedString("Delete", comment: ""),
+            image: UIImage(systemName: "trash"),
+            attributes: .destructive
+        ) { [weak self] _ in
+            self?.deleteCurrentMessage()
+        }
+
+        return UIMenu(title: "", children: [kludgeAction, saveSenderAction, deleteAction])
+    }
+
+    @available(iOS 14.0, *)
+    func makeForwardMenu() -> UIMenu {
+        guard let msg = currentMessage else {
+            return UIMenu(title: "", children: [])
+        }
+        var actions: [UIAction] = [
+            UIAction(
+                title: NSLocalizedString("Forward", comment: ""),
+                image: UIImage(systemName: "arrowshape.turn.up.right")
+            ) { [weak self] _ in
+                self?.openForward()
+            }
+        ]
+        if !isNetmailFolder(msg.areaTag) {
+            actions.append(UIAction(
+                title: NSLocalizedString("Reply Privately via Netmail", comment: ""),
+                image: UIImage(systemName: "envelope")
+            ) { [weak self] _ in
+                self?.openReply(inArea: MailStorage.netmailTag)
+            })
+            let replyArea = (msg.areaTag.uppercased() == MailStorage.duplicateEchomailTag)
+                ? (msg.originalAreaTag ?? "")
+                : msg.areaTag
+            if !replyArea.isEmpty {
+                actions.append(UIAction(
+                    title: String(format: NSLocalizedString("Reply in %@", comment: ""), replyArea),
+                    image: UIImage(systemName: "arrowshape.turn.up.left")
+                ) { [weak self] _ in
+                    self?.openReply(inArea: replyArea)
+                })
+            }
+        }
+        return UIMenu(title: NSLocalizedString("Reply Options", comment: ""), children: actions)
     }
 
     private func setupPageViewController() {
@@ -237,6 +359,7 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
         }
         currentIndex = visible.pageIndex
         markCurrentMessageRead()
+        refreshActionBarMenus()
     }
 
     // MARK: - Actions
@@ -292,8 +415,7 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
         }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        let barButtonItem = navigationItem.rightBarButtonItems.flatMap { $0.count > 2 ? $0[2] : nil }
-        configurePopover(for: sheet, barButtonItem: barButtonItem)
+        configurePopover(for: sheet, barButtonItem: forwardBarButtonItem)
         presentSafely(sheet, animated: true)
     }
 
@@ -321,8 +443,7 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
         \(cleanBody)
         """
         let activity = UIActivityViewController(activityItems: [exportText], applicationActivities: nil)
-        let barButtonItem = navigationItem.rightBarButtonItems.flatMap { $0.count > 1 ? $0[1] : nil }
-        configurePopover(for: activity, barButtonItem: barButtonItem)
+        configurePopover(for: activity, barButtonItem: shareBarButtonItem)
         presentSafely(activity, animated: true)
     }
 
@@ -337,6 +458,7 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
             guard let self = self else { return }
             self.showKludges.toggle()
             self.refreshCurrentPage()
+            self.refreshActionBarMenus()
         }))
 
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Save Sender", comment: ""), style: .default, handler: { [weak self] _ in
@@ -349,7 +471,7 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
 
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        configurePopover(for: sheet, barButtonItem: navigationItem.rightBarButtonItems?.first)
+        configurePopover(for: sheet, barButtonItem: overflowBarButtonItem)
         presentSafely(sheet, animated: true)
     }
 
@@ -394,6 +516,7 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
         MailStorage.shared.deleteMessage(id: msg.id, inArea: msg.areaTag)
         messages.remove(at: currentIndex)
         if messages.isEmpty {
+            refreshActionBarMenus()
             navigationController?.popViewController(animated: true)
             return
         }
@@ -402,6 +525,7 @@ final class MessageDetailViewController: UIViewController, UIPageViewControllerD
         }
         markCurrentMessageRead()
         refreshCurrentPage()
+        refreshActionBarMenus()
     }
 }
 
