@@ -146,6 +146,32 @@ public class GlobalSettings {
         }
     }
 
+    public var currentMonthlyCleanEchomail: Bool {
+        return accessQueue.sync {
+            if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {
+                return current.monthlyCleanEchomail
+            }
+            return SettingsHelper.readBoolValue(
+                from: .standard,
+                forKey: SettingsHelper.Keys.monthlyCleanEchomail,
+                defaultValue: SettingsHelper.DEFAULT_MONTHLY_CLEAN_ECHOMAIL
+            )
+        }
+    }
+
+    public var currentMonthlyCleanNetmail: Bool {
+        return accessQueue.sync {
+            if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {
+                return current.monthlyCleanNetmail
+            }
+            return SettingsHelper.readBoolValue(
+                from: .standard,
+                forKey: SettingsHelper.Keys.monthlyCleanNetmail,
+                defaultValue: SettingsHelper.DEFAULT_MONTHLY_CLEAN_NETMAIL
+            )
+        }
+    }
+
     public func invalidate() {
         accessQueue.sync {
             defaultsSettingTimestamp += 1

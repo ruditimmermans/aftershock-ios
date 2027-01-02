@@ -406,3 +406,33 @@
 "Nodelist: downloading latest nodelist from %@…" = "Nodelist: nieuwste nodelist downloaden van %@…";
 "Nodelist: updated %@ (%d nodes)" = "Nodelist: %@ bijgewerkt (%d nodes)";
 "Nodelist: update failed — %@" = "Nodelist: bijwerken mislukt — %@";
+
+/* Mail Cleanup */
+"Mail Cleanup" = "Berichten opschonen";
+"Automatically or manually remove read messages older than 30 days. Echomail cleanup covers echo areas and Duplicates; Netmail cleanup covers Netmail and Sent Netmail. Unread and unsent messages are always kept." = "Verwijder automatisch of handmatig gelezen berichten ouder dan 30 dagen. Echomail-opschoning omvat echogebieden en Duplicaten; Netmail-opschoning omvat Netmail en Verzonden Netmail. Ongelezen en nog te verzenden berichten blijven altijd bewaard.";
+"Monthly Echomail Cleanup" = "Maandelijkse Echomail-opschoning";
+"Monthly Netmail Cleanup" = "Maandelijkse Netmail-opschoning";
+"Clean Up Echomail Now" = "Echomail nu opschonen";
+"Clean Up Netmail Now" = "Netmail nu opschonen";
+"Cleaning…" = "Opschonen…";
+"%d eligible" = "%d in aanmerking";
+"Up to date" = "Bijgewerkt";
+"Echomail Cleanup" = "Echomail-opschoning";
+"Netmail Cleanup" = "Netmail-opschoning";
+"No read Echomail messages older than 30 days were found. Unread and unsent messages are always kept." = "Geen gelezen Echomail-berichten ouder dan 30 dagen gevonden. Ongelezen en nog te verzenden berichten blijven altijd bewaard.";
+"No read Netmail messages older than 30 days were found. Unread and unsent messages are always kept." = "Geen gelezen Netmail-berichten ouder dan 30 dagen gevonden. Ongelezen en nog te verzenden berichten blijven altijd bewaard.";
+"Last cleanup: %@" = "Laatste opschoning: %@";
+"Clean Up Echomail" = "Echomail opschonen";
+"Clean Up Netmail" = "Netmail opschonen";
+"Delete %d read Echomail message(s) older than 30 days (%d in echo areas, %d in Duplicates)? Unread and unsent messages will be kept. This cannot be undone." = "%d gelezen Echomail-bericht(en) ouder dan 30 dagen verwijderen (%d in echogebieden, %d in Duplicaten)? Ongelezen en nog te verzenden berichten blijven bewaard. Dit kan niet ongedaan worden gemaakt.";
+"Delete %d read Echomail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone." = "%d gelezen Echomail-bericht(en) ouder dan 30 dagen verwijderen? Ongelezen en nog te verzenden berichten blijven bewaard. Dit kan niet ongedaan worden gemaakt.";
+"Delete %d read Netmail message(s) older than 30 days (%d in Netmail, %d in Sent Netmail)? Unread and unsent messages will be kept. This cannot be undone." = "%d gelezen Netmail-bericht(en) ouder dan 30 dagen verwijderen (%d in Netmail, %d in Verzonden Netmail)? Ongelezen en nog te verzenden berichten blijven bewaard. Dit kan niet ongedaan worden gemaakt.";
+"Delete %d read Netmail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone." = "%d gelezen Netmail-bericht(en) ouder dan 30 dagen verwijderen? Ongelezen en nog te verzenden berichten blijven bewaard. Dit kan niet ongedaan worden gemaakt.";
+"Clean Up" = "Opschonen";
+"Cleanup Complete" = "Opschoning voltooid";
+"Removed %d read Echomail message(s) older than 30 days." = "%d gelezen Echomail-bericht(en) ouder dan 30 dagen verwijderd.";
+"Removed %d read Netmail message(s) older than 30 days." = "%d gelezen Netmail-bericht(en) ouder dan 30 dagen verwijderd.";
+"Manual cleanup: removed %d old Echomail message(s)" = "Handmatige opschoning: %d oud(e) Echomail-bericht(en) verwijderd";
+"Manual cleanup: removed %d old Netmail message(s)" = "Handmatige opschoning: %d oud(e) Netmail-bericht(en) verwijderd";
+"Monthly cleanup: removed %d old Echomail message(s)" = "Maandelijkse opschoning: %d oud(e) Echomail-bericht(en) verwijderd";
+"Monthly cleanup: removed %d old Netmail message(s)" = "Maandelijkse opschoning: %d oud(e) Netmail-bericht(en) verwijderd";

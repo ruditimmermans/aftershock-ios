@@ -146,6 +146,51 @@ public struct MessageArea: Codable, Equatable {
     }
 }
 
+public struct MailCleanupScope: OptionSet, Equatable {
+    public let rawValue: Int
+
+    public init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
+
+    /// All regular Echomail areas as well as the `DUPLICATES` folder.
+    public static let echomail = MailCleanupScope(rawValue: 1 << 0)
+    /// Both `NETMAIL` (inbox) and `SENT_NETMAIL` folders.
+    public static let netmail = MailCleanupScope(rawValue: 1 << 1)
+    public static let all: MailCleanupScope = [.echomail, .netmail]
+}
+
+public struct MailCleanupResult: Equatable {
+    public let echomailAreasRemoved: Int
+    public let duplicatesRemoved: Int
+    public let inboxNetmailRemoved: Int
+    public let sentNetmailRemoved: Int
+
+    public var echomailRemoved: Int {
+        return echomailAreasRemoved + duplicatesRemoved
+    }
+
+    public var netmailRemoved: Int {
+        return inboxNetmailRemoved + sentNetmailRemoved
+    }
+
+    public var totalRemoved: Int {
+        return echomailRemoved + netmailRemoved
+    }
+
+    public init(
+        echomailAreasRemoved: Int = 0,
+        duplicatesRemoved: Int = 0,
+        inboxNetmailRemoved: Int = 0,
+        sentNetmailRemoved: Int = 0
+    ) {
+        self.echomailAreasRemoved = echomailAreasRemoved
+        self.duplicatesRemoved = duplicatesRemoved
+        self.inboxNetmailRemoved = inboxNetmailRemoved
+        self.sentNetmailRemoved = sentNetmailRemoved
+    }
+}
+
 public class MailStorage {
 
     public static let shared = MailStorage()
@@ -819,6 +864,135 @@ public class MailStorage {
         }
         scheduleAsyncPersistence()
         postUpdateNotification(areaTag: normalized)
+    }
+
+    // MARK: - Retention Cleanup (30-Day Age-Based Pruning)
+
+    /// Returns `true` when a message is eligible to be removed by retention cleanup:
+    /// read, not waiting in the outbound queue, and written before `cutoffDate`.
+    public static func isMessageEligibleForCleanup(_ message: StoredMessage, cutoffDate: Date) -> Bool {
+        guard message.isRead else {
+            return false
+        }
+        if message.isOutbound && !message.isSent {
+            return false
+        }
+        return message.date < cutoffDate
+    }
+
+    /// Counts how many messages in `scope` would be deleted without modifying storage.
+    public func previewCleanup(
+        scope: MailCleanupScope,
+        olderThanDays: Int = SettingsHelper.DEFAULT_MAIL_RETENTION_DAYS,
+        referenceDate: Date = Date()
+    ) -> MailCleanupResult {
+        return performCleanup(scope: scope, olderThanDays: olderThanDays, referenceDate: referenceDate, dryRun: true)
+    }
+
+    /// Asynchronously counts how many messages in `scope` would be deleted without blocking the calling thread.
+    public func previewCleanupAsync(
+        scope: MailCleanupScope,
+        olderThanDays: Int = SettingsHelper.DEFAULT_MAIL_RETENTION_DAYS,
+        referenceDate: Date = Date(),
+        completion: @escaping (MailCleanupResult) -> Void
+    ) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let result = self.previewCleanup(scope: scope, olderThanDays: olderThanDays, referenceDate: referenceDate)
+            DispatchQueue.main.async {
+                completion(result)
+            }
+        }
+    }
+
+    /// Removes read, sent/inbound messages older than `olderThanDays` within `scope`,
+    /// keeping unread messages, unsent outbound messages, and area subscriptions intact.
+    @discardableResult
+    public func cleanupMessages(
+        scope: MailCleanupScope,
+        olderThanDays: Int = SettingsHelper.DEFAULT_MAIL_RETENTION_DAYS,
+        referenceDate: Date = Date()
+    ) -> MailCleanupResult {
+        return performCleanup(scope: scope, olderThanDays: olderThanDays, referenceDate: referenceDate, dryRun: false)
+    }
+
+    private func performCleanup(
+        scope: MailCleanupScope,
+        olderThanDays: Int,
+        referenceDate: Date,
+        dryRun: Bool
+    ) -> MailCleanupResult {
+        guard !scope.isEmpty else {
+            return MailCleanupResult()
+        }
+        let clampedDays = max(1, olderThanDays)
+        let cutoffDate = referenceDate.addingTimeInterval(-TimeInterval(clampedDays) * 24.0 * 60.0 * 60.0)
+
+        var echomailAreasRemoved = 0
+        var duplicatesRemoved = 0
+        var inboxNetmailRemoved = 0
+        var sentNetmailRemoved = 0
+        var modifiedAreaTags: [String] = []
+
+        accessQueue.sync {
+            var areas = loadAreasLocked()
+            for area in areas {
+                let matchesScope = area.isNetmailFolder ? scope.contains(.netmail) : scope.contains(.echomail)
+                guard matchesScope, area.totalCount > 0 else { continue }
+
+                let existing = loadMessagesLocked(forArea: area.tag)
+                guard !existing.isEmpty else { continue }
+
+                var kept: [StoredMessage] = []
+                kept.reserveCapacity(existing.count)
+                var removedInArea = 0
+
+                for msg in existing {
+                    if MailStorage.isMessageEligibleForCleanup(msg, cutoffDate: cutoffDate) {
+                        removedInArea += 1
+                    } else {
+                        kept.append(msg)
+                    }
+                }
+
+                guard removedInArea > 0 else { continue }
+
+                if area.isNetmail {
+                    inboxNetmailRemoved += removedInArea
+                } else if area.isSentNetmail {
+                    sentNetmailRemoved += removedInArea
+                } else if area.isDuplicates {
+                    duplicatesRemoved += removedInArea
+                } else {
+                    echomailAreasRemoved += removedInArea
+                }
+
+                if !dryRun {
+                    cachedMessagesByArea[area.tag] = kept
+                    dirtyAreas.insert(area.tag)
+                    updateAreaMetadata(&areas, tag: area.tag, messages: kept)
+                    modifiedAreaTags.append(area.tag)
+                }
+            }
+
+            if !dryRun && !modifiedAreaTags.isEmpty {
+                cachedAreas = sortAreas(areas)
+                areasMetadataDirty = true
+            }
+        }
+
+        if !dryRun && !modifiedAreaTags.isEmpty {
+            flushPendingWrites()
+            let singleAreaTag = modifiedAreaTags.count == 1 ? modifiedAreaTags.first : nil
+            postUpdateNotification(areaTag: singleAreaTag)
+        }
+
+        return MailCleanupResult(
+            echomailAreasRemoved: echomailAreasRemoved,
+            duplicatesRemoved: duplicatesRemoved,
+            inboxNetmailRemoved: inboxNetmailRemoved,
+            sentNetmailRemoved: sentNetmailRemoved
+        )
     }
 
     // MARK: - Persistence Helpers

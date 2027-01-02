@@ -266,6 +266,7 @@ public final class PollScheduler {
             timeLabel
         ))
         NodelistManager.shared.updateIfDue()
+        MailCleanupManager.shared.runScheduledCleanupIfDue()
         PollManager.shared.startPoll { [weak self] _ in
             self?.refreshSchedule()
         }
@@ -281,6 +282,7 @@ public final class PollScheduler {
         // Schedule the next occurrence first so recurring daily polls continue even if this run expires.
         scheduleBackgroundRefreshIfNeeded()
         NodelistManager.shared.updateIfDue()
+        MailCleanupManager.shared.runScheduledCleanupIfDue()
 
         let completionLock = NSLock()
         var didComplete = false

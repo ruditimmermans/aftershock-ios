@@ -19,6 +19,7 @@ final class SettingsViewController: UITableViewController {
         case nodelist
         case composing
         case appearanceAndStorage
+        case mailCleanup
         case about
         case actions
 
@@ -38,6 +39,8 @@ final class SettingsViewController: UITableViewController {
                 return NSLocalizedString("Messages Composing", comment: "")
             case .appearanceAndStorage:
                 return NSLocalizedString("Appearance & Data Storage", comment: "")
+            case .mailCleanup:
+                return NSLocalizedString("Mail Cleanup", comment: "")
             case .about:
                 return NSLocalizedString("About", comment: "")
             case .actions:
@@ -57,6 +60,8 @@ final class SettingsViewController: UITableViewController {
                 return NSLocalizedString("Enable FidoNet Nodelist lookup to search nodes and address messages directly from the editor. Updates automatically daily or weekly via nodelist.fidonet.cc/nodelists.", comment: "")
             case .composing:
                 return NSLocalizedString("Header placeholders: %fromfirst (first name only), %to% (recipient name), %from% (sender name in replies), and %date% (original date in replies).", comment: "")
+            case .mailCleanup:
+                return NSLocalizedString("Automatically or manually remove read messages older than 30 days. Echomail cleanup covers echo areas and Duplicates; Netmail cleanup covers Netmail and Sent Netmail. Unread and unsent messages are always kept.", comment: "")
             default:
                 return nil
             }
@@ -99,6 +104,10 @@ final class SettingsViewController: UITableViewController {
         case useFixedWidthFont
         case appearanceMode
         case maxMsgNumber
+        case monthlyCleanEchomail
+        case monthlyCleanNetmail
+        case cleanEchomailNow
+        case cleanNetmailNow
         case aboutApp
         case resetDefaults
     }
@@ -115,6 +124,10 @@ final class SettingsViewController: UITableViewController {
     private var draft: SettingsHelper.RawSettings = SettingsHelper.loadRawSettings()
     private var showPasswords = false
     private var hasAppearedOnce = false
+    private var echomailCleanableCount: Int?
+    private var netmailCleanableCount: Int?
+    private var isCleaningEchomail = false
+    private var isCleaningNetmail = false
 
     init() {
         super.init(style: .grouped)
@@ -168,6 +181,18 @@ final class SettingsViewController: UITableViewController {
             name: MailNotificationManager.authorizationStatusDidChangeNotification,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(mailCleanupStatusChanged),
+            name: MailStorage.didUpdateNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(mailCleanupStatusChanged),
+            name: MailCleanupManager.didRunCleanupNotification,
+            object: nil
+        )
     }
 
     deinit {
@@ -177,6 +202,7 @@ final class SettingsViewController: UITableViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         MailNotificationManager.shared.refreshAuthorizationStatus()
+        refreshCleanupCountsAsync()
         if hasAppearedOnce {
             tableView.reloadData()
         } else {
@@ -214,6 +240,154 @@ final class SettingsViewController: UITableViewController {
         MailNotificationManager.shared.updateApplicationBadge()
     }
 
+    private func applyMailCleanupPreferencesImmediately() {
+        SettingsHelper.persistMailCleanupPreferences(
+            monthlyCleanEchomail: draft.monthlyCleanEchomail,
+            monthlyCleanNetmail: draft.monthlyCleanNetmail
+        )
+    }
+
+    private func refreshCleanupCountsAsync() {
+        MailCleanupManager.shared.previewCleanupAsync(scope: .all) { [weak self] result in
+            guard let self = self else { return }
+            let changed = self.echomailCleanableCount != result.echomailRemoved
+                || self.netmailCleanableCount != result.netmailRemoved
+            self.echomailCleanableCount = result.echomailRemoved
+            self.netmailCleanableCount = result.netmailRemoved
+            if changed {
+                self.reloadCleanupStatusRows()
+            }
+        }
+    }
+
+    private func reloadCleanupStatusRows() {
+        guard isViewLoaded else { return }
+        let cleanupSection = Section.mailCleanup.rawValue
+        let cleanupFields = fields(for: .mailCleanup)
+        let statusRows = [FieldId.cleanEchomailNow, FieldId.cleanNetmailNow].compactMap { field in
+            cleanupFields.firstIndex(of: field).map { IndexPath(row: $0, section: cleanupSection) }
+        }
+        guard !statusRows.isEmpty, tableView.numberOfSections > cleanupSection else { return }
+        let validRows = statusRows.filter { $0.row < tableView.numberOfRows(inSection: cleanupSection) }
+        if !validRows.isEmpty {
+            tableView.reloadRows(at: validRows, with: .none)
+        } else {
+            tableView.reloadSections(IndexSet(integer: cleanupSection), with: .none)
+        }
+    }
+
+    @objc private func mailCleanupStatusChanged() {
+        guard isViewLoaded else { return }
+        refreshCleanupCountsAsync()
+    }
+
+    private func promptManualCleanup(for scope: MailCleanupScope) {
+        let isEchomail = (scope == .echomail)
+        if isEchomail ? isCleaningEchomail : isCleaningNetmail {
+            return
+        }
+
+        MailCleanupManager.shared.previewCleanupAsync(scope: scope) { [weak self] preview in
+            guard let self = self else { return }
+            let count = isEchomail ? preview.echomailRemoved : preview.netmailRemoved
+            if isEchomail {
+                self.echomailCleanableCount = count
+            } else {
+                self.netmailCleanableCount = count
+            }
+            self.reloadCleanupStatusRows()
+
+            if count == 0 {
+                let title = isEchomail
+                    ? NSLocalizedString("Echomail Cleanup", comment: "")
+                    : NSLocalizedString("Netmail Cleanup", comment: "")
+                var message = isEchomail
+                    ? NSLocalizedString("No read Echomail messages older than 30 days were found. Unread and unsent messages are always kept.", comment: "")
+                    : NSLocalizedString("No read Netmail messages older than 30 days were found. Unread and unsent messages are always kept.", comment: "")
+                if let lastDate = MailCleanupManager.shared.lastCleanupDate(for: scope) {
+                    message += "\n\n" + String(
+                        format: NSLocalizedString("Last cleanup: %@", comment: ""),
+                        AfterShockTheme.formatHeaderDate(lastDate)
+                    )
+                }
+                let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                self.presentSafely(alert, animated: true)
+                return
+            }
+
+            let title = isEchomail
+                ? NSLocalizedString("Clean Up Echomail", comment: "")
+                : NSLocalizedString("Clean Up Netmail", comment: "")
+            let message: String
+            if isEchomail {
+                if preview.echomailAreasRemoved > 0 && preview.duplicatesRemoved > 0 {
+                    message = String(
+                        format: NSLocalizedString("Delete %d read Echomail message(s) older than 30 days (%d in echo areas, %d in Duplicates)? Unread and unsent messages will be kept. This cannot be undone.", comment: ""),
+                        count,
+                        preview.echomailAreasRemoved,
+                        preview.duplicatesRemoved
+                    )
+                } else {
+                    message = String(
+                        format: NSLocalizedString("Delete %d read Echomail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone.", comment: ""),
+                        count
+                    )
+                }
+            } else {
+                if preview.inboxNetmailRemoved > 0 && preview.sentNetmailRemoved > 0 {
+                    message = String(
+                        format: NSLocalizedString("Delete %d read Netmail message(s) older than 30 days (%d in Netmail, %d in Sent Netmail)? Unread and unsent messages will be kept. This cannot be undone.", comment: ""),
+                        count,
+                        preview.inboxNetmailRemoved,
+                        preview.sentNetmailRemoved
+                    )
+                } else {
+                    message = String(
+                        format: NSLocalizedString("Delete %d read Netmail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone.", comment: ""),
+                        count
+                    )
+                }
+            }
+
+            let confirm = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            confirm.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
+            confirm.addAction(UIAlertAction(title: NSLocalizedString("Clean Up", comment: ""), style: .destructive, handler: { [weak self] _ in
+                guard let self = self else { return }
+                if isEchomail {
+                    self.isCleaningEchomail = true
+                } else {
+                    self.isCleaningNetmail = true
+                }
+                self.reloadCleanupStatusRows()
+
+                MailCleanupManager.shared.cleanNow(scope: scope) { [weak self] result in
+                    guard let self = self else { return }
+                    if isEchomail {
+                        self.isCleaningEchomail = false
+                    } else {
+                        self.isCleaningNetmail = false
+                    }
+                    self.refreshCleanupCountsAsync()
+                    self.reloadCleanupStatusRows()
+
+                    let removed = isEchomail ? result.echomailRemoved : result.netmailRemoved
+                    let doneMessage = isEchomail
+                        ? String(format: NSLocalizedString("Removed %d read Echomail message(s) older than 30 days.", comment: ""), removed)
+                        : String(format: NSLocalizedString("Removed %d read Netmail message(s) older than 30 days.", comment: ""), removed)
+                    let doneAlert = UIAlertController(
+                        title: NSLocalizedString("Cleanup Complete", comment: ""),
+                        message: doneMessage,
+                        preferredStyle: .alert
+                    )
+                    doneAlert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default, handler: nil))
+                    self.presentSafely(doneAlert, animated: true)
+                }
+            }))
+            self.presentSafely(confirm, animated: true)
+        }
+    }
+
     @objc private func nodelistStatusChanged() {
         guard isViewLoaded else { return }
         let nodelistSection = Section.nodelist.rawValue
@@ -248,6 +422,9 @@ final class SettingsViewController: UITableViewController {
             AfterShockTheme.applyAppearance(mode: validated.appearanceMode)
             if validated.nodelistEnabled {
                 NodelistManager.shared.updateIfDue()
+            }
+            if validated.monthlyCleanEchomail || validated.monthlyCleanNetmail {
+                MailCleanupManager.shared.runScheduledCleanupIfDue()
             }
             if validated.notifyNetmailEnabled || validated.notifyEchomailMode != "off" {
                 MailNotificationManager.shared.requestAuthorizationIfNeeded()
@@ -313,6 +490,7 @@ final class SettingsViewController: UITableViewController {
             self.applyAppearancePreferencesImmediately()
             self.applyNodelistPreferencesImmediately()
             self.applyNotificationPreferencesImmediately()
+            self.applyMailCleanupPreferencesImmediately()
             self.tableView.reloadData()
         }))
         presentSafely(alert, animated: true)
@@ -352,6 +530,13 @@ final class SettingsViewController: UITableViewController {
             ]
         case .appearanceAndStorage:
             return [.appearanceMode, .fontSize, .useFixedWidthFont, .maxMsgNumber]
+        case .mailCleanup:
+            return [
+                .monthlyCleanEchomail,
+                .monthlyCleanNetmail,
+                .cleanEchomailNow,
+                .cleanNetmailNow
+            ]
         case .about:
             return [.aboutApp]
         case .actions:
@@ -834,6 +1019,52 @@ final class SettingsViewController: UITableViewController {
             }
             return cell
 
+        case .monthlyCleanEchomail:
+            let cell = tableView.dequeueReusableCell(withIdentifier: SettingsSwitchCell.reuseIdentifier, for: indexPath) as! SettingsSwitchCell
+            cell.configure(title: NSLocalizedString("Monthly Echomail Cleanup", comment: ""), isOn: draft.monthlyCleanEchomail) { [weak self] isOn in
+                guard let self = self else { return }
+                self.draft.monthlyCleanEchomail = isOn
+                self.applyMailCleanupPreferencesImmediately()
+            }
+            return cell
+
+        case .monthlyCleanNetmail:
+            let cell = tableView.dequeueReusableCell(withIdentifier: SettingsSwitchCell.reuseIdentifier, for: indexPath) as! SettingsSwitchCell
+            cell.configure(title: NSLocalizedString("Monthly Netmail Cleanup", comment: ""), isOn: draft.monthlyCleanNetmail) { [weak self] isOn in
+                guard let self = self else { return }
+                self.draft.monthlyCleanNetmail = isOn
+                self.applyMailCleanupPreferencesImmediately()
+            }
+            return cell
+
+        case .cleanEchomailNow:
+            let cell = makeCleanupActionCell()
+            cell.textLabel?.text = NSLocalizedString("Clean Up Echomail Now", comment: "")
+            if isCleaningEchomail {
+                cell.detailTextLabel?.text = NSLocalizedString("Cleaning…", comment: "")
+            } else if let count = echomailCleanableCount {
+                cell.detailTextLabel?.text = count > 0
+                    ? String(format: NSLocalizedString("%d eligible", comment: ""), count)
+                    : NSLocalizedString("Up to date", comment: "")
+            } else {
+                cell.detailTextLabel?.text = ""
+            }
+            return cell
+
+        case .cleanNetmailNow:
+            let cell = makeCleanupActionCell()
+            cell.textLabel?.text = NSLocalizedString("Clean Up Netmail Now", comment: "")
+            if isCleaningNetmail {
+                cell.detailTextLabel?.text = NSLocalizedString("Cleaning…", comment: "")
+            } else if let count = netmailCleanableCount {
+                cell.detailTextLabel?.text = count > 0
+                    ? String(format: NSLocalizedString("%d eligible", comment: ""), count)
+                    : NSLocalizedString("Up to date", comment: "")
+            } else {
+                cell.detailTextLabel?.text = ""
+            }
+            return cell
+
         case .aboutApp:
             let cell = makeValueCell()
             cell.textLabel?.text = NSLocalizedString("About AfterShock", comment: "")
@@ -873,6 +1104,21 @@ final class SettingsViewController: UITableViewController {
         cell.textLabel?.textColor = AfterShockTheme.primaryText
         cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
         cell.accessoryType = .disclosureIndicator
+        return cell
+    }
+
+    private func makeCleanupActionCell() -> UITableViewCell {
+        if let dequeued = tableView.dequeueReusableCell(withIdentifier: "CleanupActionCell") {
+            return dequeued
+        }
+        let cell = UITableViewCell(style: .value1, reuseIdentifier: "CleanupActionCell")
+        cell.backgroundColor = AfterShockTheme.groupedCellBackground
+        let selectedBg = UIView()
+        selectedBg.backgroundColor = AfterShockTheme.cellSelected
+        cell.selectedBackgroundView = selectedBg
+        cell.textLabel?.textColor = AfterShockTheme.accentBlue
+        cell.detailTextLabel?.textColor = AfterShockTheme.secondaryText
+        cell.accessoryType = .none
         return cell
     }
 
@@ -1003,6 +1249,14 @@ final class SettingsViewController: UITableViewController {
                 }
             }
             navigationController?.pushViewController(picker, animated: true)
+
+        case .cleanEchomailNow:
+            view.endEditing(true)
+            promptManualCleanup(for: .echomail)
+
+        case .cleanNetmailNow:
+            view.endEditing(true)
+            promptManualCleanup(for: .netmail)
 
         case .aboutApp:
             let aboutVC = AboutViewController()

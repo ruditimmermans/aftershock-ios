@@ -406,3 +406,33 @@
 "Nodelist: downloading latest nodelist from %@…" = "Nodelist: downloading latest nodelist from %@…";
 "Nodelist: updated %@ (%d nodes)" = "Nodelist: updated %@ (%d nodes)";
 "Nodelist: update failed — %@" = "Nodelist: update failed — %@";
+
+/* Mail Cleanup */
+"Mail Cleanup" = "Mail Cleanup";
+"Automatically or manually remove read messages older than 30 days. Echomail cleanup covers echo areas and Duplicates; Netmail cleanup covers Netmail and Sent Netmail. Unread and unsent messages are always kept." = "Automatically or manually remove read messages older than 30 days. Echomail cleanup covers echo areas and Duplicates; Netmail cleanup covers Netmail and Sent Netmail. Unread and unsent messages are always kept.";
+"Monthly Echomail Cleanup" = "Monthly Echomail Cleanup";
+"Monthly Netmail Cleanup" = "Monthly Netmail Cleanup";
+"Clean Up Echomail Now" = "Clean Up Echomail Now";
+"Clean Up Netmail Now" = "Clean Up Netmail Now";
+"Cleaning…" = "Cleaning…";
+"%d eligible" = "%d eligible";
+"Up to date" = "Up to date";
+"Echomail Cleanup" = "Echomail Cleanup";
+"Netmail Cleanup" = "Netmail Cleanup";
+"No read Echomail messages older than 30 days were found. Unread and unsent messages are always kept." = "No read Echomail messages older than 30 days were found. Unread and unsent messages are always kept.";
+"No read Netmail messages older than 30 days were found. Unread and unsent messages are always kept." = "No read Netmail messages older than 30 days were found. Unread and unsent messages are always kept.";
+"Last cleanup: %@" = "Last cleanup: %@";
+"Clean Up Echomail" = "Clean Up Echomail";
+"Clean Up Netmail" = "Clean Up Netmail";
+"Delete %d read Echomail message(s) older than 30 days (%d in echo areas, %d in Duplicates)? Unread and unsent messages will be kept. This cannot be undone." = "Delete %d read Echomail message(s) older than 30 days (%d in echo areas, %d in Duplicates)? Unread and unsent messages will be kept. This cannot be undone.";
+"Delete %d read Echomail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone." = "Delete %d read Echomail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone.";
+"Delete %d read Netmail message(s) older than 30 days (%d in Netmail, %d in Sent Netmail)? Unread and unsent messages will be kept. This cannot be undone." = "Delete %d read Netmail message(s) older than 30 days (%d in Netmail, %d in Sent Netmail)? Unread and unsent messages will be kept. This cannot be undone.";
+"Delete %d read Netmail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone." = "Delete %d read Netmail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone.";
+"Clean Up" = "Clean Up";
+"Cleanup Complete" = "Cleanup Complete";
+"Removed %d read Echomail message(s) older than 30 days." = "Removed %d read Echomail message(s) older than 30 days.";
+"Removed %d read Netmail message(s) older than 30 days." = "Removed %d read Netmail message(s) older than 30 days.";
+"Manual cleanup: removed %d old Echomail message(s)" = "Manual cleanup: removed %d old Echomail message(s)";
+"Manual cleanup: removed %d old Netmail message(s)" = "Manual cleanup: removed %d old Netmail message(s)";
+"Monthly cleanup: removed %d old Echomail message(s)" = "Monthly cleanup: removed %d old Echomail message(s)";
+"Monthly cleanup: removed %d old Netmail message(s)" = "Monthly cleanup: removed %d old Netmail message(s)";
