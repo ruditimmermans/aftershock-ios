@@ -21,6 +21,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "2.6",
+          "buildVersion": "19",
+          "date": "2027-01-02T08:26:48Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v2.6** (build 19).\n\n- **Tag**: `v2.6`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `1e8fa25`\n\n## What's Changed\n* v2.6: Fix global IPv6 BOSS polling, bump version, and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/23\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.5...v2.6",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.6/Aftershock-2.6-unsigned.ipa",
+          "size": 17663568,
+          "sha256": "d494ec492c950417bbec6e0c10477306534da19e4b51f109c715f776eec58b37",
+          "minOSVersion": "12.0"
+        },
+        {
           "version": "2.5",
           "buildVersion": "18",
           "date": "2027-01-02T07:22:25Z",
@@ -195,6 +205,16 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "2.6",
+              "buildVersion": "19",
+              "date": "2027-01-02T08:26:48Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v2.6** (build 19).\n\n- **Tag**: `v2.6`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `1e8fa25`\n\n## What's Changed\n* v2.6: Fix global IPv6 BOSS polling, bump version, and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/23\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.5...v2.6",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.6/Aftershock-2.6-unsigned.ipa",
+              "size": 17663568,
+              "sha256": "d494ec492c950417bbec6e0c10477306534da19e4b51f109c715f776eec58b37",
+              "minOSVersion": "12.0"
+            },
             {
               "version": "2.5",
               "buildVersion": "18",
