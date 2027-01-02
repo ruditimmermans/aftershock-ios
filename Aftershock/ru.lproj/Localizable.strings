@@ -41,6 +41,7 @@
 "Boss Binkp TCP Port" = "TCP-порт Binkp босса";
 "Boss Session Password" = "Пароль сессии босса";
 "Packet Password (max 8)" = "Пароль пакета (макс. 8)";
+"Enable IPv6 Connections" = "Включить IPv6-подключения";
 "Use CRAM-MD5 Authentication" = "Использовать CRAM-MD5";
 "Auto-Toss After Poll" = "Автотоссинг после опроса";
 "Connection Timeout (sec)" = "Таймаут соединения (сек)";
@@ -180,6 +181,7 @@
 "Poll failed: %@" = "Ошибка опроса: %@";
 "Cancelling Binkp session..." = "Отмена сеанса Binkp...";
 "Binkp: connecting to %@:%d (boss %@)..." = "Binkp: подключение к %@:%d (босс %@)...";
+"Binkp: IPv6 disabled (IPv4 only)" = "Binkp: IPv6 отключён (только IPv4)";
 "Binkp: TCP connection established" = "Binkp: TCP-соединение установлено";
 "Binkp: sending ADR %@" = "Binkp: отправка ADR %@";
 "Binkp: remote ADR: %@" = "Binkp: удалённый ADR: %@";
@@ -223,6 +225,7 @@
 "Binkp protocol error: %@" = "Ошибка протокола Binkp: %@";
 "Socket I/O error: %@" = "Ошибка ввода-вывода сокета: %@";
 "unable to establish TCP connection" = "не удалось установить TCP-соединение";
+"IPv6 connections are disabled in Settings" = "Подключения IPv6 отключены в настройках";
 "timed out" = "превышено время ожидания";
 "Invalid frame header" = "Некорректный заголовок кадра";
 "Unknown or empty Binkp command frame" = "Неизвестный или пустой командный кадр Binkp";

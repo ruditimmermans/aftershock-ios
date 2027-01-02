@@ -7,6 +7,11 @@
 //
 
 import XCTest
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 @testable import Aftershock
 
 private final class MockBinkpTransport: BinkpTransport {
@@ -2028,6 +2033,7 @@ class BinkpAndPacketTests: XCTestCase {
         let requiredNoArgKeys = [
             "Poll/toss already in progress",
             "Cancelling Binkp session...",
+            "Binkp: IPv6 disabled (IPv4 only)",
             "Binkp: TCP connection established",
             "Binkp: authenticating via CRAM-MD5",
             "Binkp: authenticating (unprotected)",
@@ -2038,9 +2044,11 @@ class BinkpAndPacketTests: XCTestCase {
             "Remote host closed the connection",
             "Poll cancelled by user",
             "unable to establish TCP connection",
+            "IPv6 connections are disabled in Settings",
             "timed out",
             "Invalid frame header",
             "Unknown or empty Binkp command frame",
+            "Enable IPv6 Connections",
             "Tosser: no files in inbound queue",
             "Invalid or corrupt ZIP mail bundle",
             "ZIP mail bundle is truncated",
@@ -2143,6 +2151,9 @@ class BinkpAndPacketTests: XCTestCase {
         let nlTable = try XCTUnwrap(tables["nl"])
         let ruTable = try XCTUnwrap(tables["ru"])
         let translatedSampleKeys = [
+            "Enable IPv6 Connections",
+            "Binkp: IPv6 disabled (IPv4 only)",
+            "IPv6 connections are disabled in Settings",
             "Binkp: TCP connection established",
             "Binkp: authenticating via CRAM-MD5",
             "Binkp: session complete in %.1fs (sent: %d file(s) / %lld B, recv: %d file(s) / %lld B)",
@@ -2375,7 +2386,536 @@ class BinkpAndPacketTests: XCTestCase {
         ])
         XCTAssertNil(NodelistManager.decodePayload(unterminatedName, suggestedFilename: "nodelist.gz"))
     }
+
+    // MARK: - IPv6 Binkp Endpoint & Connection Tests
+
+    func testBinkpIPv6EndpointParsingAndSettingsValidation() throws {
+        // Bare IPv6 literal
+        let bare = try XCTUnwrap(BinkpTCPSocket.parseEndpoint(host: "2001:db8::1", defaultPort: 24554))
+        XCTAssertEqual(bare.connectHost, "2001:db8::1")
+        XCTAssertEqual(bare.displayHost, "[2001:db8::1]")
+        XCTAssertEqual(bare.port, 24554)
+        XCTAssertTrue(BinkpTCPSocket.isIPv6Literal("2001:db8::1"))
+
+        // Bracketed IPv6 literal
+        let bracketed = try XCTUnwrap(BinkpTCPSocket.parseEndpoint(host: "[2001:db8::1]", defaultPort: 24554))
+        XCTAssertEqual(bracketed.connectHost, "2001:db8::1")
+        XCTAssertEqual(bracketed.displayHost, "[2001:db8::1]")
+        XCTAssertEqual(bracketed.port, 24554)
+        XCTAssertTrue(BinkpTCPSocket.isIPv6Literal("[2001:db8::1]"))
+
+        // Bracketed IPv6 with explicit port
+        let withPort = try XCTUnwrap(BinkpTCPSocket.parseEndpoint(host: "[2001:db8::1]:24555", defaultPort: 24554))
+        XCTAssertEqual(withPort.connectHost, "2001:db8::1")
+        XCTAssertEqual(withPort.displayHost, "[2001:db8::1]")
+        XCTAssertEqual(withPort.port, 24555)
+
+        // Link-local IPv6 with interface scope ID
+        let linkLocal = try XCTUnwrap(BinkpTCPSocket.parseEndpoint(host: "[fe80::1%en0]", defaultPort: 24554))
+        XCTAssertEqual(linkLocal.connectHost, "fe80::1%en0")
+        XCTAssertEqual(linkLocal.displayHost, "[fe80::1%en0]")
+        XCTAssertEqual(linkLocal.port, 24554)
+
+        // Hostname and IPv4 remain unbracketed
+        let domain = try XCTUnwrap(BinkpTCPSocket.parseEndpoint(host: "binkd.example.org", defaultPort: 24554))
+        XCTAssertEqual(domain.connectHost, "binkd.example.org")
+        XCTAssertEqual(domain.displayHost, "binkd.example.org")
+        XCTAssertFalse(BinkpTCPSocket.isIPv6Literal("binkd.example.org"))
+        XCTAssertFalse(BinkpTCPSocket.isIPv6Literal("127.0.0.1"))
+
+        // Display helper wraps bare IPv6 for host:port logs
+        let formatted = BinkpTCPSocket.resolveDisplayEndpoint(host: "::1", port: 24554)
+        XCTAssertEqual(formatted.host, "[::1]")
+        XCTAssertEqual(formatted.port, 24554)
+
+        // Malformed bracketed / port endpoints must be rejected
+        XCTAssertNil(BinkpTCPSocket.parseEndpoint(host: "[]", defaultPort: 24554))
+        XCTAssertNil(BinkpTCPSocket.parseEndpoint(host: "[2001:db8::1", defaultPort: 24554))
+        XCTAssertNil(BinkpTCPSocket.parseEndpoint(host: "2001:db8::1]", defaultPort: 24554))
+        XCTAssertNil(BinkpTCPSocket.parseEndpoint(host: "[localhost]", defaultPort: 24554))
+        XCTAssertNil(BinkpTCPSocket.parseEndpoint(host: "[::1]:99999", defaultPort: 24554))
+        XCTAssertNil(BinkpTCPSocket.parseEndpoint(host: "binkd.example.org:abc", defaultPort: 24554))
+
+        // SettingsHelper accepts bare and bracketed IPv6 addresses and rejects malformed brackets
+        var raw = SettingsHelper.RawSettings.defaults()
+        raw.sysopName = "Rudi Timmermans"
+        raw.stationName = "AfterShock Point"
+        raw.location = "Belgium"
+        raw.ftnAddrs = "2:292/854.1"
+        raw.uplinkFtnAddr = "2:292/854"
+
+        raw.uplinkInetAddr = "2001:db8::1"
+        XCTAssertEqual(try SettingsHelper.validate(raw).uplinkInetAddress, "2001:db8::1")
+
+        raw.uplinkInetAddr = "[2001:db8::1]"
+        XCTAssertEqual(try SettingsHelper.validate(raw).uplinkInetAddress, "[2001:db8::1]")
+
+        raw.uplinkInetAddr = "[2001:db8::1"
+        XCTAssertThrowsError(try SettingsHelper.validate(raw)) { error in
+            XCTAssertEqual(error as? SettingsHelper.SettingsError, .badUplinkInetAddr)
+        }
+    }
+
+    func testBinkpClientConnectsOverRealIPv6LoopbackSocket() throws {
+        #if canImport(Darwin)
+        let sockType = SOCK_STREAM
+        #else
+        let sockType = Int32(SOCK_STREAM.rawValue)
+        #endif
+
+        let serverFd = socket(AF_INET6, sockType, 0)
+        if serverFd < 0 {
+            throw XCTSkip("IPv6 sockets unavailable in this test environment (errno \(errno))")
+        }
+
+        var serverClosed = false
+        defer {
+            if !serverClosed {
+                closeSocketFd(serverFd)
+            }
+        }
+
+        var reuseAddr: Int32 = 1
+        _ = setsockopt(serverFd, SOL_SOCKET, SO_REUSEADDR, &reuseAddr, socklen_t(MemoryLayout<Int32>.size))
+
+        var bindAddr = sockaddr_in6()
+        #if canImport(Darwin)
+        bindAddr.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+        #endif
+        bindAddr.sin6_family = sa_family_t(AF_INET6)
+        bindAddr.sin6_port = 0
+        XCTAssertEqual(inet_pton(AF_INET6, "::1", &bindAddr.sin6_addr), 1)
+
+        let bindResult = withUnsafePointer(to: &bindAddr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                bindSocketFd(serverFd, saPtr, socklen_t(MemoryLayout<sockaddr_in6>.size))
+            }
+        }
+        if bindResult != 0 {
+            throw XCTSkip("IPv6 loopback ::1 unavailable in this test environment (errno \(errno))")
+        }
+
+        XCTAssertEqual(listenSocketFd(serverFd, 4), 0)
+
+        var assignedAddr = sockaddr_in6()
+        var assignedLen = socklen_t(MemoryLayout<sockaddr_in6>.size)
+        let nameRes = withUnsafeMutablePointer(to: &assignedAddr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                getsockname(serverFd, saPtr, &assignedLen)
+            }
+        }
+        XCTAssertEqual(nameRes, 0)
+        let port = Int(UInt16(bigEndian: assignedAddr.sin6_port))
+        XCTAssertGreaterThan(port, 0)
+
+        let serverGroup = DispatchGroup()
+        serverGroup.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            defer { serverGroup.leave() }
+            for _ in 0..<2 {
+                var clientAddr = sockaddr_in6()
+                var clientLen = socklen_t(MemoryLayout<sockaddr_in6>.size)
+                let clientFd = withUnsafeMutablePointer(to: &clientAddr) { ptr in
+                    ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                        acceptSocketFd(serverFd, saPtr, &clientLen)
+                    }
+                }
+                guard clientFd >= 0 else { break }
+                defer { closeSocketFd(clientFd) }
+
+                guard sendFrameToFd(.command(.mNul, "SYS IPv6 Mock BBS"), fd: clientFd),
+                      sendFrameToFd(.command(.mNul, "VER binkd/1.1a binkp/1.1"), fd: clientFd),
+                      sendFrameToFd(.command(.mAdr, "2:292/854@fidonet"), fd: clientFd) else {
+                    continue
+                }
+
+                while let frame = readFrameFromFd(clientFd) {
+                    if case .command(.mPwd, _) = frame {
+                        _ = sendFrameToFd(.command(.mOk, "secure"), fd: clientFd)
+                        _ = sendFrameToFd(.command(.mEob, ""), fd: clientFd)
+                    } else if case .command(.mEob, _) = frame {
+                        break
+                    }
+                }
+            }
+        }
+
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let settings = InstanceSettings()
+        settings.sysopName = "Rudi Timmermans"
+        settings.stationName = "AfterShock Point"
+        settings.location = "Belgium"
+        settings.ftnAddresses = [try FTNAddress(address: "2:292/854.1@fidonet")]
+        settings.uplinkFtnAddress = try FTNAddress(address: "2:292/854@fidonet")
+        settings.uplinkInetPort = port
+        settings.useCramMD5 = false
+        settings.connectionTimeout = 5
+
+        // Connect using bare IPv6 literal "::1" and bracketed IPv6 literal "[::1]"
+        for configuredHost in ["::1", "[::1]"] {
+            settings.uplinkInetAddress = configuredHost
+            var logs: [String] = []
+            let client = BinkpClient(settings: settings, storage: storage, transport: BinkpTCPSocket()) { line in
+                logs.append(line)
+            }
+            let result = try client.poll()
+            XCTAssertEqual(result.remoteSystemName, "IPv6 Mock BBS")
+            XCTAssertTrue(result.isSecure)
+            XCTAssertTrue(logs.contains { $0.contains("[::1]:\(port)") })
+        }
+
+        XCTAssertEqual(serverGroup.wait(timeout: .now() + 5.0), .success)
+        closeSocketFd(serverFd)
+        serverClosed = true
+
+        // Closed IPv6 port must fail promptly rather than waiting for the full timeout
+        let refusedSocket = BinkpTCPSocket()
+        let start = Date()
+        XCTAssertThrowsError(try refusedSocket.connect(host: "[::1]", port: port, timeout: 10)) { error in
+            guard case BinkpTransportError.connectionFailed = error else {
+                XCTFail("Expected connectionFailed for closed IPv6 port, got \(error)")
+                return
+            }
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3.0)
+    }
+
+    func testBinkpIPv6SettingPersistenceAndConnectionToggle() throws {
+        // 1. Default and persistence (both Bool and Settings.bundle "yes"/"no" strings)
+        let suiteName = "AftershockIPv6SettingTest_\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertTrue(SettingsHelper.RawSettings.defaults().enableIPv6)
+        XCTAssertTrue(SettingsHelper.loadRawSettings(from: defaults).enableIPv6)
+
+        var raw = SettingsHelper.RawSettings.defaults()
+        raw.sysopName = "Rudi Timmermans"
+        raw.stationName = "AfterShock Point"
+        raw.location = "Belgium"
+        raw.ftnAddrs = "2:292/854.1"
+        raw.uplinkFtnAddr = "2:292/854"
+        raw.uplinkInetAddr = "binkd.example.org"
+        raw.enableIPv6 = false
+
+        let savedDisabled = try SettingsHelper.saveSettings(raw, to: defaults)
+        XCTAssertFalse(savedDisabled.enableIPv6)
+        XCTAssertFalse(InstanceSettings(savedDisabled).enableIPv6)
+        XCTAssertFalse(SettingsHelper.loadRawSettings(from: defaults).enableIPv6)
+        XCTAssertFalse(try SettingsHelper.retrieveSettings(from: defaults).enableIPv6)
+
+        defaults.set("yes", forKey: SettingsHelper.Keys.enableIPv6)
+        XCTAssertTrue(SettingsHelper.loadRawSettings(from: defaults).enableIPv6)
+        defaults.set("no", forKey: SettingsHelper.Keys.enableIPv6)
+        XCTAssertFalse(SettingsHelper.loadRawSettings(from: defaults).enableIPv6)
+
+        // 2. Direct IPv6 literal connection fails immediately when IPv6 is disabled
+        let expectedDisabledReason = NSLocalizedString("IPv6 connections are disabled in Settings", comment: "")
+        let disabledSocket = BinkpTCPSocket(ipv6Enabled: false)
+        XCTAssertEqual(disabledSocket.ipv6Enabled, false)
+        XCTAssertThrowsError(try disabledSocket.connect(host: "::1", port: 24554, timeout: 5)) { error in
+            guard case BinkpTransportError.connectionFailed(let host, let port, let details) = error else {
+                XCTFail("Expected connectionFailed when IPv6 disabled, got \(error)")
+                return
+            }
+            XCTAssertEqual(host, "[::1]")
+            XCTAssertEqual(port, 24554)
+            XCTAssertEqual(details, expectedDisabledReason)
+        }
+
+        let defaultSocket = BinkpTCPSocket()
+        XCTAssertThrowsError(try defaultSocket.connect(host: "[2001:db8::1]:24555", timeout: 5, allowIPv6: false)) { error in
+            guard case BinkpTransportError.connectionFailed(let host, let port, let details) = error else {
+                XCTFail("Expected connectionFailed for allowIPv6: false, got \(error)")
+                return
+            }
+            XCTAssertEqual(host, "[2001:db8::1]")
+            XCTAssertEqual(port, 24555)
+            XCTAssertEqual(details, expectedDisabledReason)
+        }
+
+        #if canImport(Darwin)
+        let sockType = SOCK_STREAM
+        #else
+        let sockType = Int32(SOCK_STREAM.rawValue)
+        #endif
+
+        // 3. IPv4 loopback connection succeeds with enableIPv6 = false and logs IPv4-only notice
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let settings = InstanceSettings()
+        settings.sysopName = "Rudi Timmermans"
+        settings.stationName = "AfterShock Point"
+        settings.location = "Belgium"
+        settings.ftnAddresses = [try FTNAddress(address: "2:292/854.1@fidonet")]
+        settings.uplinkFtnAddress = try FTNAddress(address: "2:292/854@fidonet")
+        settings.useCramMD5 = false
+        settings.connectionTimeout = 5
+
+        let v4ServerFd = socket(AF_INET, sockType, 0)
+        if v4ServerFd >= 0 {
+            var v4Closed = false
+            defer {
+                if !v4Closed {
+                    closeSocketFd(v4ServerFd)
+                }
+            }
+            var reuseV4: Int32 = 1
+            _ = setsockopt(v4ServerFd, SOL_SOCKET, SO_REUSEADDR, &reuseV4, socklen_t(MemoryLayout<Int32>.size))
+
+            var v4BindAddr = sockaddr_in()
+            #if canImport(Darwin)
+            v4BindAddr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            #endif
+            v4BindAddr.sin_family = sa_family_t(AF_INET)
+            v4BindAddr.sin_port = 0
+            XCTAssertEqual(inet_pton(AF_INET, "127.0.0.1", &v4BindAddr.sin_addr), 1)
+
+            let v4BindRes = withUnsafePointer(to: &v4BindAddr) { ptr in
+                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                    bindSocketFd(v4ServerFd, saPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            if v4BindRes == 0 {
+                XCTAssertEqual(listenSocketFd(v4ServerFd, 2), 0)
+                var v4Assigned = sockaddr_in()
+                var v4Len = socklen_t(MemoryLayout<sockaddr_in>.size)
+                XCTAssertEqual(withUnsafeMutablePointer(to: &v4Assigned) { ptr in
+                    ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                        getsockname(v4ServerFd, saPtr, &v4Len)
+                    }
+                }, 0)
+                let v4Port = Int(UInt16(bigEndian: v4Assigned.sin_port))
+
+                let v4Group = DispatchGroup()
+                v4Group.enter()
+                DispatchQueue.global(qos: .userInitiated).async {
+                    defer { v4Group.leave() }
+                    var clientAddr = sockaddr_in()
+                    var clientLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+                    let clientFd = withUnsafeMutablePointer(to: &clientAddr) { ptr in
+                        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                            acceptSocketFd(v4ServerFd, saPtr, &clientLen)
+                        }
+                    }
+                    guard clientFd >= 0 else { return }
+                    defer { closeSocketFd(clientFd) }
+                    guard sendFrameToFd(.command(.mNul, "SYS IPv4 Mock BBS"), fd: clientFd),
+                          sendFrameToFd(.command(.mNul, "VER binkd/1.1a binkp/1.1"), fd: clientFd),
+                          sendFrameToFd(.command(.mAdr, "2:292/854@fidonet"), fd: clientFd) else {
+                        return
+                    }
+                    while let frame = readFrameFromFd(clientFd) {
+                        if case .command(.mPwd, _) = frame {
+                            _ = sendFrameToFd(.command(.mOk, "secure"), fd: clientFd)
+                            _ = sendFrameToFd(.command(.mEob, ""), fd: clientFd)
+                        } else if case .command(.mEob, _) = frame {
+                            break
+                        }
+                    }
+                }
+
+                settings.enableIPv6 = false
+                settings.uplinkInetAddress = "127.0.0.1"
+                settings.uplinkInetPort = v4Port
+                var v4Logs: [String] = []
+                let v4Client = BinkpClient(settings: settings, storage: storage) { v4Logs.append($0) }
+                let v4Result = try v4Client.poll()
+                XCTAssertEqual(v4Result.remoteSystemName, "IPv4 Mock BBS")
+                XCTAssertTrue(v4Logs.contains(NSLocalizedString("Binkp: IPv6 disabled (IPv4 only)", comment: "")))
+                XCTAssertEqual(v4Group.wait(timeout: .now() + 5.0), .success)
+                closeSocketFd(v4ServerFd)
+                v4Closed = true
+            }
+        }
+
+        // 4. Live IPv6 ::1 listener refuses poll when enableIPv6 = false and connects once enabled
+        let v6ServerFd = socket(AF_INET6, sockType, 0)
+        if v6ServerFd < 0 {
+            throw XCTSkip("IPv6 sockets unavailable in this test environment (errno \(errno))")
+        }
+        var v6Closed = false
+        defer {
+            if !v6Closed {
+                closeSocketFd(v6ServerFd)
+            }
+        }
+
+        var reuseV6: Int32 = 1
+        _ = setsockopt(v6ServerFd, SOL_SOCKET, SO_REUSEADDR, &reuseV6, socklen_t(MemoryLayout<Int32>.size))
+        var v6BindAddr = sockaddr_in6()
+        #if canImport(Darwin)
+        v6BindAddr.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+        #endif
+        v6BindAddr.sin6_family = sa_family_t(AF_INET6)
+        v6BindAddr.sin6_port = 0
+        XCTAssertEqual(inet_pton(AF_INET6, "::1", &v6BindAddr.sin6_addr), 1)
+
+        let v6BindRes = withUnsafePointer(to: &v6BindAddr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                bindSocketFd(v6ServerFd, saPtr, socklen_t(MemoryLayout<sockaddr_in6>.size))
+            }
+        }
+        if v6BindRes != 0 {
+            throw XCTSkip("IPv6 loopback ::1 unavailable in this test environment (errno \(errno))")
+        }
+        XCTAssertEqual(listenSocketFd(v6ServerFd, 2), 0)
+
+        var v6Assigned = sockaddr_in6()
+        var v6Len = socklen_t(MemoryLayout<sockaddr_in6>.size)
+        XCTAssertEqual(withUnsafeMutablePointer(to: &v6Assigned) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                getsockname(v6ServerFd, saPtr, &v6Len)
+            }
+        }, 0)
+        let v6Port = Int(UInt16(bigEndian: v6Assigned.sin6_port))
+
+        let v6Group = DispatchGroup()
+        v6Group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            defer { v6Group.leave() }
+            var clientAddr = sockaddr_in6()
+            var clientLen = socklen_t(MemoryLayout<sockaddr_in6>.size)
+            let clientFd = withUnsafeMutablePointer(to: &clientAddr) { ptr in
+                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                    acceptSocketFd(v6ServerFd, saPtr, &clientLen)
+                }
+            }
+            guard clientFd >= 0 else { return }
+            defer { closeSocketFd(clientFd) }
+            guard sendFrameToFd(.command(.mNul, "SYS IPv6 Toggle BBS"), fd: clientFd),
+                  sendFrameToFd(.command(.mNul, "VER binkd/1.1a binkp/1.1"), fd: clientFd),
+                  sendFrameToFd(.command(.mAdr, "2:292/854@fidonet"), fd: clientFd) else {
+                return
+            }
+            while let frame = readFrameFromFd(clientFd) {
+                if case .command(.mPwd, _) = frame {
+                    _ = sendFrameToFd(.command(.mOk, "secure"), fd: clientFd)
+                    _ = sendFrameToFd(.command(.mEob, ""), fd: clientFd)
+                } else if case .command(.mEob, _) = frame {
+                    break
+                }
+            }
+        }
+
+        settings.uplinkInetAddress = "[::1]"
+        settings.uplinkInetPort = v6Port
+
+        settings.enableIPv6 = false
+        var disabledLogs: [String] = []
+        let disabledClient = BinkpClient(settings: settings, storage: storage) { disabledLogs.append($0) }
+        XCTAssertThrowsError(try disabledClient.poll()) { error in
+            guard case BinkpTransportError.connectionFailed(_, _, let details) = error else {
+                XCTFail("Expected connectionFailed when IPv6 disabled, got \(error)")
+                return
+            }
+            XCTAssertEqual(details, expectedDisabledReason)
+        }
+        XCTAssertTrue(disabledLogs.contains(NSLocalizedString("Binkp: IPv6 disabled (IPv4 only)", comment: "")))
+
+        settings.enableIPv6 = true
+        let enabledClient = BinkpClient(settings: settings, storage: storage) { _ in }
+        let v6Result = try enabledClient.poll()
+        XCTAssertEqual(v6Result.remoteSystemName, "IPv6 Toggle BBS")
+        XCTAssertEqual(v6Group.wait(timeout: .now() + 5.0), .success)
+        closeSocketFd(v6ServerFd)
+        v6Closed = true
+    }
 }
 
+private func closeSocketFd(_ fd: Int32) {
+    #if canImport(Darwin)
+    _ = Darwin.close(fd)
+    #else
+    _ = Glibc.close(fd)
+    #endif
+}
 
+private func bindSocketFd(_ fd: Int32, _ addr: UnsafePointer<sockaddr>, _ len: socklen_t) -> Int32 {
+    #if canImport(Darwin)
+    return Darwin.bind(fd, addr, len)
+    #else
+    return Glibc.bind(fd, addr, len)
+    #endif
+}
+
+private func listenSocketFd(_ fd: Int32, _ backlog: Int32) -> Int32 {
+    #if canImport(Darwin)
+    return Darwin.listen(fd, backlog)
+    #else
+    return Glibc.listen(fd, backlog)
+    #endif
+}
+
+private func acceptSocketFd(_ fd: Int32, _ addr: UnsafeMutablePointer<sockaddr>, _ len: UnsafeMutablePointer<socklen_t>) -> Int32 {
+    #if canImport(Darwin)
+    return Darwin.accept(fd, addr, len)
+    #else
+    return Glibc.accept(fd, addr, len)
+    #endif
+}
+
+private func sendFrameToFd(_ frame: BinkpFrame, fd: Int32) -> Bool {
+    let data = frame.encode()
+    var sentTotal = 0
+    return data.withUnsafeBytes { rawPtr in
+        guard let base = rawPtr.baseAddress else { return false }
+        while sentTotal < data.count {
+            #if canImport(Darwin)
+            let n = Darwin.send(fd, base.advanced(by: sentTotal), data.count - sentTotal, 0)
+            #else
+            let n = Glibc.send(fd, base.advanced(by: sentTotal), data.count - sentTotal, Int32(MSG_NOSIGNAL))
+            #endif
+            if n > 0 {
+                sentTotal += n
+            } else if n < 0 && errno == EINTR {
+                continue
+            } else {
+                return false
+            }
+        }
+        return true
+    }
+}
+
+private func readExactFromFd(_ fd: Int32, count: Int) -> Data? {
+    if count == 0 { return Data() }
+    var buffer = [UInt8](repeating: 0, count: count)
+    var readTotal = 0
+    while readTotal < count {
+        let n: Int = buffer.withUnsafeMutableBytes { rawPtr in
+            guard let base = rawPtr.baseAddress else { return -1 }
+            #if canImport(Darwin)
+            return Darwin.recv(fd, base.advanced(by: readTotal), count - readTotal, 0)
+            #else
+            return Glibc.recv(fd, base.advanced(by: readTotal), count - readTotal, 0)
+            #endif
+        }
+        if n > 0 {
+            readTotal += n
+        } else if n < 0 && errno == EINTR {
+            continue
+        } else {
+            return nil
+        }
+    }
+    return Data(buffer)
+}
+
+private func readFrameFromFd(_ fd: Int32) -> BinkpFrame? {
+    guard let headerBytes = readExactFromFd(fd, count: 2),
+          let header = BinkpFrame.decodeHeader(headerBytes) else {
+        return nil
+    }
+    let payload: Data
+    if header.length > 0 {
+        guard let body = readExactFromFd(fd, count: header.length) else { return nil }
+        payload = body
+    } else {
+        payload = Data()
+    }
+    return BinkpFrame.decode(isCommand: header.isCommand, payload: payload)
+}
 

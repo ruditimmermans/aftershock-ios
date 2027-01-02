@@ -12,6 +12,7 @@
 "Primary uplink TCP port" = "Boss Binkp TCP-poort";
 "Primary uplink password" = "Boss sessiewachtwoord";
 "Packet password (max 8 chars)" = "Pakketwachtwoord (max. 8 tekens)";
+"Enable IPv6 connections" = "IPv6-verbindingen inschakelen";
 "Use CRAM-MD5 authentication" = "CRAM-MD5-authenticatie gebruiken";
 "Auto-toss packets after poll" = "Pakketten automatisch verwerken na poll";
 "Connection timeout (sec)" = "Verbindingstime-out (sec)";

@@ -150,6 +150,16 @@
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
 			<key>Title</key>
+			<string>Enable IPv6 connections</string>
+			<key>Key</key>
+			<string>enableIPv6</string>
+			<key>DefaultValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
 			<string>Use CRAM-MD5 authentication</string>
 			<key>Key</key>
 			<string>useCramMD5</string>

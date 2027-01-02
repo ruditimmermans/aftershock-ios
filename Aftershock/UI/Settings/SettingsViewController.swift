@@ -74,6 +74,7 @@ final class SettingsViewController: UITableViewController {
         case sysopName
         case stationName
         case location
+        case enableIPv6
         case useCramMD5
         case autoTossAfterPoll
         case connectionTimeout
@@ -254,12 +255,16 @@ final class SettingsViewController: UITableViewController {
             MailNotificationManager.shared.updateApplicationBadge(settings: validated)
             let nodeStr = validated.primaryAddress?.string4D ?? "-"
             let bossStr = validated.uplinkFtnAddress.string4D
+            let displayEndpoint = BinkpTCPSocket.resolveDisplayEndpoint(
+                host: validated.uplinkInetAddress,
+                port: validated.uplinkInetPort
+            )
             Logger.instance.log(message: String(
                 format: NSLocalizedString("Settings saved: Node %@ -> Boss %@ (%@:%d)", comment: ""),
                 nodeStr,
                 bossStr,
-                validated.uplinkInetAddress,
-                validated.uplinkInetPort
+                displayEndpoint.host,
+                displayEndpoint.port
             ))
 
             let alert = UIAlertController(
@@ -268,8 +273,8 @@ final class SettingsViewController: UITableViewController {
                     format: NSLocalizedString("Your node %@ is configured to poll boss %@ at %@:%d.", comment: ""),
                     nodeStr,
                     bossStr,
-                    validated.uplinkInetAddress,
-                    validated.uplinkInetPort
+                    displayEndpoint.host,
+                    displayEndpoint.port
                 ),
                 preferredStyle: .alert
             )
@@ -330,7 +335,7 @@ final class SettingsViewController: UITableViewController {
         case .identity:
             return [.sysopName, .stationName, .location]
         case .binkdOptions:
-            return [.useCramMD5, .autoTossAfterPoll, .connectionTimeout, .autoPollEnabled, .autoPollTimes]
+            return [.enableIPv6, .useCramMD5, .autoTossAfterPoll, .connectionTimeout, .autoPollEnabled, .autoPollTimes]
         case .notifications:
             return [.notifyNetmailEnabled, .notifyEchomailMode, .notificationPermissionStatus]
         case .nodelist:
@@ -378,7 +383,7 @@ final class SettingsViewController: UITableViewController {
             return TextRowConfig(
                 field: field,
                 title: NSLocalizedString("Boss Hostname / IP", comment: ""),
-                placeholder: "e.g. binkd.example.org",
+                placeholder: "e.g. binkd.example.org or 2001:db8::1",
                 keyboardType: .URL,
                 autocapitalization: .none,
                 isSecure: false
@@ -654,6 +659,13 @@ final class SettingsViewController: UITableViewController {
         }
 
         switch field {
+        case .enableIPv6:
+            let cell = tableView.dequeueReusableCell(withIdentifier: SettingsSwitchCell.reuseIdentifier, for: indexPath) as! SettingsSwitchCell
+            cell.configure(title: NSLocalizedString("Enable IPv6 Connections", comment: ""), isOn: draft.enableIPv6) { [weak self] isOn in
+                self?.draft.enableIPv6 = isOn
+            }
+            return cell
+
         case .useCramMD5:
             let cell = tableView.dequeueReusableCell(withIdentifier: SettingsSwitchCell.reuseIdentifier, for: indexPath) as! SettingsSwitchCell
             cell.configure(title: NSLocalizedString("Use CRAM-MD5 Authentication", comment: ""), isOn: draft.useCramMD5) { [weak self] isOn in

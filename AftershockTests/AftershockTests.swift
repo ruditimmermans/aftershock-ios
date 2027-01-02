@@ -6,6 +6,7 @@
 //  Copyright © 2019 ASVCorp. All rights reserved.
 //
 
+import UIKit
 import XCTest
 @testable import Aftershock
 
@@ -32,7 +33,7 @@ class AftershockTests: XCTestCase {
     }
 
     func testAboutViewControllerAndVersion() {
-        XCTAssertEqual(AboutViewController.appVersionString, "2.4")
+        XCTAssertEqual(AboutViewController.appVersionString, "2.5")
         XCTAssertEqual(AboutViewController.appDisplayName, "AfterShock IOS")
         XCTAssertEqual(
             AboutViewController.repositoryURLString,
@@ -574,6 +575,130 @@ class AftershockTests: XCTestCase {
         XCTAssertNil(detailVC.currentDisplayedReceivedDateText)
     }
 
+    func testComposePlacesCursorDirectlyInToFieldForNewNetmailAndEchomail() {
+        func presentAndVerify(_ vc: ComposeMessageViewController, check: () -> Void) {
+            let window = UIWindow(frame: UIScreen.main.bounds)
+            let nav = AfterShockNavigationController(rootViewController: vc)
+            window.rootViewController = nav
+            window.makeKeyAndVisible()
+            nav.view.layoutIfNeeded()
+            vc.loadViewIfNeeded()
+            vc.viewWillAppear(false)
+            vc.viewDidAppear(false)
+            defer {
+                vc.view.endEditing(true)
+                window.isHidden = true
+                window.rootViewController = nil
+            }
+            check()
+        }
+
+        // 1. New Netmail places the cursor directly into the empty 'To' field
+        let netmailVC = ComposeMessageViewController(areaTag: MailStorage.netmailTag, replyTo: nil)
+        presentAndVerify(netmailVC) {
+            XCTAssertTrue(netmailVC.isToNameFirstResponder)
+            XCTAssertEqual(netmailVC.currentToName, "")
+
+            // Subsequent appearances (e.g. returning from a picker) must not steal focus back
+            netmailVC.view.endEditing(true)
+            XCTAssertFalse(netmailVC.isToNameFirstResponder)
+            netmailVC.viewDidAppear(false)
+            XCTAssertFalse(netmailVC.isToNameFirstResponder)
+        }
+
+        // 2. New Echomail places the cursor directly into the 'To' field
+        let echoVC = ComposeMessageViewController(areaTag: "FIDOTEST", replyTo: nil)
+        presentAndVerify(echoVC) {
+            XCTAssertTrue(echoVC.isToNameFirstResponder)
+            XCTAssertEqual(echoVC.currentToName, "All")
+        }
+
+        // 3. New Netmail opened with a preselected recipient (Address Book / Nodelist) focuses Subject
+        let preselected = AddressBookEntry(name: "Rudi Timmermans", ftnAddress: "2:292/140")
+        let preselectedVC = ComposeMessageViewController(
+            areaTag: MailStorage.netmailTag,
+            replyTo: nil,
+            initialRecipient: preselected
+        )
+        presentAndVerify(preselectedVC) {
+            XCTAssertFalse(preselectedVC.isToNameFirstResponder)
+            XCTAssertTrue(preselectedVC.isSubjectFirstResponder)
+        }
+
+        // 4. Reply keeps initial focus out of the 'To' field
+        let original = StoredMessage(
+            areaTag: "FIDOTEST",
+            fromName: "Rudi Timmermans",
+            toName: "All",
+            fromAddress: "2:292/140",
+            toAddress: "2:292/854",
+            subject: "Greetings",
+            date: Date(),
+            dateString: "29 Dec 26  15:00:00",
+            body: "Hello!",
+            kludges: [],
+            msgId: "2:292/140 12345678",
+            replyId: nil
+        )
+        let replyVC = ComposeMessageViewController(areaTag: "FIDOTEST", replyTo: original)
+        presentAndVerify(replyVC) {
+            XCTAssertFalse(replyVC.isToNameFirstResponder)
+        }
+    }
+
+    func testSettingsViewControllerHasEnableIPv6Toggle() throws {
+        let defaults = UserDefaults.standard
+        let previousValue = defaults.object(forKey: SettingsHelper.Keys.enableIPv6)
+        let previousSettings = GlobalSettings.instance.settings
+        defer {
+            if let previousValue = previousValue {
+                defaults.set(previousValue, forKey: SettingsHelper.Keys.enableIPv6)
+            } else {
+                defaults.removeObject(forKey: SettingsHelper.Keys.enableIPv6)
+            }
+            GlobalSettings.instance.settings = previousSettings
+            GlobalSettings.instance.invalidate()
+        }
+
+        func findEnableIPv6Cell(in vc: SettingsViewController) -> (IndexPath, UISwitch)? {
+            let expectedTitle = NSLocalizedString("Enable IPv6 Connections", comment: "")
+            let sections = vc.numberOfSections(in: vc.tableView)
+            for section in 0..<sections {
+                let rows = vc.tableView(vc.tableView, numberOfRowsInSection: section)
+                for row in 0..<rows {
+                    let indexPath = IndexPath(row: row, section: section)
+                    let cell = vc.tableView(vc.tableView, cellForRowAt: indexPath)
+                    if cell.textLabel?.text == expectedTitle, let toggle = cell.accessoryView as? UISwitch {
+                        return (indexPath, toggle)
+                    }
+                }
+            }
+            return nil
+        }
+
+        defaults.removeObject(forKey: SettingsHelper.Keys.enableIPv6)
+        GlobalSettings.instance.invalidate()
+        XCTAssertTrue(GlobalSettings.instance.currentEnableIPv6)
+
+        let defaultVC = SettingsViewController()
+        defaultVC.loadViewIfNeeded()
+        let (defaultPath, defaultSwitch) = try XCTUnwrap(findEnableIPv6Cell(in: defaultVC))
+        XCTAssertTrue(defaultSwitch.isOn)
+
+        // Toggling the switch must update the SettingsViewController draft state
+        defaultSwitch.isOn = false
+        defaultSwitch.sendActions(for: .valueChanged)
+        let reloadedOffCell = defaultVC.tableView(defaultVC.tableView, cellForRowAt: defaultPath)
+        XCTAssertEqual((reloadedOffCell.accessoryView as? UISwitch)?.isOn, false)
+
+        defaults.set(false, forKey: SettingsHelper.Keys.enableIPv6)
+        GlobalSettings.instance.invalidate()
+        XCTAssertFalse(GlobalSettings.instance.currentEnableIPv6)
+
+        let disabledVC = SettingsViewController()
+        disabledVC.loadViewIfNeeded()
+        let (_, disabledSwitch) = try XCTUnwrap(findEnableIPv6Cell(in: disabledVC))
+        XCTAssertFalse(disabledSwitch.isOn)
+    }
+
 }
-
-

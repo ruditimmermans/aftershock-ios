@@ -151,6 +151,7 @@
 "Your Name (Sysop)" = "Your Name (Sysop)";
 "Station Name" = "Station Name";
 "Station Location" = "Station Location";
+"Enable IPv6 Connections" = "Enable IPv6 Connections";
 "Use CRAM-MD5 Authentication" = "Use CRAM-MD5 Authentication";
 "Auto-Toss After Poll" = "Auto-Toss After Poll";
 "Connection Timeout (sec)" = "Connection Timeout (sec)";
@@ -315,6 +316,7 @@
 "Poll failed: %@" = "Poll failed: %@";
 "Cancelling Binkp session..." = "Cancelling Binkp session...";
 "Binkp: connecting to %@:%d (boss %@)..." = "Binkp: connecting to %@:%d (boss %@)...";
+"Binkp: IPv6 disabled (IPv4 only)" = "Binkp: IPv6 disabled (IPv4 only)";
 "Binkp: TCP connection established" = "Binkp: TCP connection established";
 "Binkp: sending ADR %@" = "Binkp: sending ADR %@";
 "Binkp: remote ADR: %@" = "Binkp: remote ADR: %@";
@@ -358,6 +360,7 @@
 "Binkp protocol error: %@" = "Binkp protocol error: %@";
 "Socket I/O error: %@" = "Socket I/O error: %@";
 "unable to establish TCP connection" = "unable to establish TCP connection";
+"IPv6 connections are disabled in Settings" = "IPv6 connections are disabled in Settings";
 "timed out" = "timed out";
 "Invalid frame header" = "Invalid frame header";
 "Unknown or empty Binkp command frame" = "Unknown or empty Binkp command frame";

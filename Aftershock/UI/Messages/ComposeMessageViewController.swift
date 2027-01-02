@@ -38,6 +38,7 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
     private var recipientSearchWorkItem: DispatchWorkItem?
     private var newMessageHeaderTemplate: String = ""
     private var lastRenderedNewMessageHeader: String?
+    private var didApplyInitialFocus = false
 
     private let suggestionHeaderHeight: CGFloat = 24.0
     private let suggestionRowHeight: CGFloat = 52.0
@@ -193,6 +194,14 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
         return suggestionSections.map { $0.title }
     }
 
+    var isToNameFirstResponder: Bool {
+        return toNameField.isFirstResponder
+    }
+
+    var isSubjectFirstResponder: Bool {
+        return subjectField.isFirstResponder
+    }
+
     func applyToNameInput(_ text: String, immediateLookup: Bool = false) {
         toNameField.text = text
         updateNewMessageHeader(for: text)
@@ -320,6 +329,32 @@ final class ComposeMessageViewController: UIViewController, UITextFieldDelegate,
             name: UIResponder.keyboardWillHideNotification,
             object: nil
         )
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        focusInitialFieldIfNeeded()
+    }
+
+    private func focusInitialFieldIfNeeded() {
+        guard !didApplyInitialFocus, view.window != nil else { return }
+        didApplyInitialFocus = true
+
+        if replyTo == nil && forwardMessage == nil {
+            if initialRecipient == nil {
+                if toNameField.becomeFirstResponder(),
+                   let end = toNameField.position(from: toNameField.endOfDocument, offset: 0) {
+                    toNameField.selectedTextRange = toNameField.textRange(from: end, to: end)
+                }
+            } else if (subjectField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                subjectField.becomeFirstResponder()
+            }
+        } else if forwardMessage != nil && initialRecipient == nil {
+            if toNameField.becomeFirstResponder(),
+               let end = toNameField.position(from: toNameField.endOfDocument, offset: 0) {
+                toNameField.selectedTextRange = toNameField.textRange(from: end, to: end)
+            }
+        }
     }
 
     deinit {
