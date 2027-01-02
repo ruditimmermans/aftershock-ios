@@ -54,6 +54,7 @@
 		6FA100342B00000100AA0001 /* MailNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA100332B00000100AA0001 /* MailNotificationManager.swift */; };
 		6FA100362B00000100AA0001 /* NetmailRecipientLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA100352B00000100AA0001 /* NetmailRecipientLookup.swift */; };
 		6FA100382B00000100AA0001 /* MailCleanupManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA100372B00000100AA0001 /* MailCleanupManager.swift */; };
+		6FA1003A2B00000100AA0001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6FA100392B00000100AA0001 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -133,6 +134,7 @@
 		6FA100332B00000100AA0001 /* MailNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailNotificationManager.swift; sourceTree = "<group>"; };
 		6FA100352B00000100AA0001 /* NetmailRecipientLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetmailRecipientLookup.swift; sourceTree = "<group>"; };
 		6FA100372B00000100AA0001 /* MailCleanupManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailCleanupManager.swift; sourceTree = "<group>"; };
+		6FA100392B00000100AA0001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -193,6 +195,7 @@
 				6F0074E72247EA2E00A12459 /* Assets.xcassets */,
 				6F0074E92247EA2E00A12459 /* LaunchScreen.storyboard */,
 				6F0074EC2247EA2E00A12459 /* Info.plist */,
+				6FA100392B00000100AA0001 /* PrivacyInfo.xcprivacy */,
 				6F0074E42247EA2000A12459 /* Aftershock.xcdatamodeld */,
 				6F00751322619DBD00A12459 /* Settings.bundle */,
 				6F52E52C226CBB98000C47F0 /* Localizable.strings */,
@@ -482,6 +485,7 @@
 				6F00751422619DBD00A12459 /* Settings.bundle in Resources */,
 				6F0074EB2247EA2E00A12459 /* LaunchScreen.storyboard in Resources */,
 				6F0074E82247EA2E00A12459 /* Assets.xcassets in Resources */,
+				6FA1003A2B00000100AA0001 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -647,7 +651,7 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_IDENTITY = "Apple Development";
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -666,7 +670,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -709,7 +713,7 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_IDENTITY = "Apple Development";
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -722,7 +726,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;

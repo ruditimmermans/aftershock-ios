@@ -63,6 +63,7 @@ jobs:
       min_os_version: ${{ steps.meta.outputs.min_os_version }}
       configuration: ${{ steps.meta.outputs.configuration }}
       signing_mode: ${{ steps.meta.outputs.signing_mode }}
+      export_method: ${{ steps.meta.outputs.export_method }}
       ipa_name: ${{ steps.meta.outputs.ipa_name }}
       ipa_size: ${{ steps.package_meta.outputs.ipa_size }}
       ipa_sha256: ${{ steps.package_meta.outputs.ipa_sha256 }}
@@ -73,23 +74,31 @@ jobs:
 
       - name: Inspect Xcode environment & determine build metadata
         id: meta
+        env:
+          IOS_EXPORT_METHOD: ${{ secrets.IOS_EXPORT_METHOD }}
         run: |
           set -euo pipefail
           xcodebuild -version
           VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Aftershock/Info.plist)
           BUILD_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Aftershock/Info.plist)
           MIN_OS_VERSION=$(grep -m1 "IPHONEOS_DEPLOYMENT_TARGET" Aftershock.xcodeproj/project.pbxproj | sed -E 's/.*= *([^;]+);/\1/' || true)
-          MIN_OS_VERSION="${MIN_OS_VERSION:-12.0}"
+          MIN_OS_VERSION="${MIN_OS_VERSION:-15.0}"
           CONFIG="${{ inputs.configuration || 'Release' }}"
           SIGNING="${{ inputs.signing_mode || 'unsigned' }}"
+          if [ "${SIGNING}" = "signed" ]; then
+            EXPORT_METHOD="${IOS_EXPORT_METHOD:-ad-hoc}"
+          else
+            EXPORT_METHOD="none"
+          fi
           IPA_NAME="Aftershock-${VERSION}-${SIGNING}.ipa"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "build_version=${BUILD_VERSION}" >> "$GITHUB_OUTPUT"
           echo "min_os_version=${MIN_OS_VERSION}" >> "$GITHUB_OUTPUT"
           echo "configuration=${CONFIG}" >> "$GITHUB_OUTPUT"
           echo "signing_mode=${SIGNING}" >> "$GITHUB_OUTPUT"
+          echo "export_method=${EXPORT_METHOD}" >> "$GITHUB_OUTPUT"
           echo "ipa_name=${IPA_NAME}" >> "$GITHUB_OUTPUT"
-          echo "Building Aftershock v${VERSION} (build ${BUILD_VERSION}, iOS ${MIN_OS_VERSION}+, ${CONFIG}, ${SIGNING})"
+          echo "Building Aftershock v${VERSION} (build ${BUILD_VERSION}, iOS ${MIN_OS_VERSION}+, ${CONFIG}, ${SIGNING}, export=${EXPORT_METHOD})"
 
       - name: Build unsigned IPA (for AltStore / Sideloadly / TrollStore)
         if: ${{ steps.meta.outputs.signing_mode == 'unsigned' }}
@@ -144,16 +153,33 @@ jobs:
           KEYCHAIN_PASS="$(uuidgen)"
           CERT_PATH="${RUNNER_TEMP}/cert.p12"
           PROFILE_PATH="${RUNNER_TEMP}/profile.mobileprovision"
+          export CERT_PATH PROFILE_PATH
 
-          echo "${IOS_CERTIFICATE_BASE64}" | base64 --decode > "${CERT_PATH}"
-          echo "${IOS_PROVISIONING_PROFILE_BASE64}" | base64 --decode > "${PROFILE_PATH}"
+          python3 - <<'PY'
+          import base64, os
+          with open(os.environ["CERT_PATH"], "wb") as f:
+              f.write(base64.b64decode("".join(os.environ["IOS_CERTIFICATE_BASE64"].split())))
+          with open(os.environ["PROFILE_PATH"], "wb") as f:
+              f.write(base64.b64decode("".join(os.environ["IOS_PROVISIONING_PROFILE_BASE64"].split())))
+          PY
 
           security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
           security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
           security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
           security import "${CERT_PATH}" -P "${IOS_CERTIFICATE_PASSWORD}" -A -t cert -f pkcs12 -k "${KEYCHAIN_PATH}"
           security list-keychain -d user -s "${KEYCHAIN_PATH}" login.keychain-db
-          security set-key-partition-list -S apple-tool:,apple: -k "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -k "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+
+          IDENTITIES_OUT=$(security find-identity -v -p codesigning "${KEYCHAIN_PATH}")
+          echo "${IDENTITIES_OUT}"
+          SIGNING_IDENTITY=$(echo "${IDENTITIES_OUT}" | grep -E '"(Apple Distribution|iPhone Distribution):' | head -n1 | sed -E 's/.*"([^"]+)".*/\1/' || true)
+          if [ -z "${SIGNING_IDENTITY}" ]; then
+            SIGNING_IDENTITY=$(echo "${IDENTITIES_OUT}" | grep -E '"[^"]+"' | head -n1 | sed -E 's/.*"([^"]+)".*/\1/' || true)
+          fi
+          if [ -z "${SIGNING_IDENTITY}" ]; then
+            echo "::error::No valid code signing identity found in imported IOS_CERTIFICATE_BASE64."
+            exit 1
+          fi
 
           PROFILE_PLIST="${RUNNER_TEMP}/profile.plist"
           security cms -D -i "${PROFILE_PATH}" > "${PROFILE_PLIST}"
@@ -163,7 +189,9 @@ jobs:
           APP_ID=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:application-identifier" "${PROFILE_PLIST}")
           BUNDLE_ID="${APP_ID#*.}"
 
+          mkdir -p "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "${PROFILE_PATH}" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
           cp "${PROFILE_PATH}" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
 
           xcodebuild archive \
@@ -171,12 +199,15 @@ jobs:
             -scheme "${SCHEME}" \
             -configuration "${CONFIG}" \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -archivePath build/Aftershock.xcarchive \
             COMPILER_INDEX_STORE_ENABLE=NO \
             DEVELOPMENT_TEAM="${TEAM_ID}" \
             PRODUCT_BUNDLE_IDENTIFIER="${BUNDLE_ID}" \
             CODE_SIGN_STYLE=Manual \
-            PROVISIONING_PROFILE_SPECIFIER="${PROFILE_NAME}"
+            CODE_SIGN_IDENTITY="${SIGNING_IDENTITY}" \
+            PROVISIONING_PROFILE_SPECIFIER="${PROFILE_NAME}" \
+            OTHER_CODE_SIGN_FLAGS="--keychain ${KEYCHAIN_PATH}"
 
           cat > build/ExportOptions.plist <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
@@ -189,6 +220,8 @@ jobs:
             <string>manual</string>
             <key>teamID</key>
             <string>${TEAM_ID}</string>
+            <key>signingCertificate</key>
+            <string>${SIGNING_IDENTITY}</string>
             <key>provisioningProfiles</key>
             <dict>
               <key>${BUNDLE_ID}</key>
@@ -373,6 +406,8 @@ jobs:
         if: >-
           steps.release.outputs.tag != '' &&
           needs.build-ipa.outputs.configuration == 'Release' &&
+          needs.build-ipa.outputs.export_method != 'app-store' &&
+          needs.build-ipa.outputs.export_method != 'app-store-connect' &&
           (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
