@@ -21,6 +21,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "2.5",
+          "buildVersion": "18",
+          "date": "2027-01-02T07:22:25Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v2.5** (build 18).\n\n- **Tag**: `v2.5`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `dc96165`\n\n## What's Changed\n* v2.5: Focus To field on compose, add Binkp IPv6 & toggle, and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/22\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.4...v2.5",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.5/Aftershock-2.5-unsigned.ipa",
+          "size": 17662733,
+          "sha256": "af0677f29a8c87587cbbe8b7e9df7486f09438f4599830ee66f967d35287d4eb",
+          "minOSVersion": "12.0"
+        },
+        {
           "version": "2.4",
           "buildVersion": "17",
           "date": "2027-01-01T08:01:44Z",
@@ -185,6 +195,16 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "2.5",
+              "buildVersion": "18",
+              "date": "2027-01-02T07:22:25Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v2.5** (build 18).\n\n- **Tag**: `v2.5`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `dc96165`\n\n## What's Changed\n* v2.5: Focus To field on compose, add Binkp IPv6 & toggle, and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/22\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.4...v2.5",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.5/Aftershock-2.5-unsigned.ipa",
+              "size": 17662733,
+              "sha256": "af0677f29a8c87587cbbe8b7e9df7486f09438f4599830ee66f967d35287d4eb",
+              "minOSVersion": "12.0"
+            },
             {
               "version": "2.4",
               "buildVersion": "17",
