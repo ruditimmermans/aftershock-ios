@@ -197,7 +197,7 @@ public final class BinkpClient {
     // MARK: - Handshake Helpers
 
     private func sendLocalIntroduction(timeout: TimeInterval) throws {
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.7"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.8"
         let rfcDate = BinkpClient.formatBinkpTime(Date())
 
         try transport.writeFrame(.command(.mNul, "SYS \(settings.stationName)"), timeout: timeout)

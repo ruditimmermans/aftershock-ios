@@ -234,13 +234,14 @@ enum AfterShockTheme {
         for viewController: UIViewController,
         title: String,
         showBack: Bool,
+        compactTitle: Bool = false,
         backTarget: Any? = nil,
         backAction: Selector? = nil
     ) -> AfterShockActionBarHeader {
         viewController.navigationItem.title = ""
         viewController.navigationItem.hidesBackButton = showBack
 
-        let header = AfterShockActionBarHeader(title: title, showBack: showBack)
+        let header = AfterShockActionBarHeader(title: title, showBack: showBack, compactTitle: compactTitle)
         if showBack {
             if let target = backTarget, let action = backAction {
                 header.addTarget(target, action: action, for: .touchUpInside)
@@ -367,13 +368,13 @@ final class AfterShockActionBarHeader: UIControl {
 
     private let titleLabel = UILabel()
 
-    init(title: String, showBack: Bool) {
+    init(title: String, showBack: Bool, compactTitle: Bool = false) {
         super.init(frame: .zero)
 
         let stack = UIStackView()
         stack.axis = .horizontal
         stack.alignment = .center
-        stack.spacing = showBack ? 5 : 8
+        stack.spacing = showBack ? (compactTitle ? 4 : 5) : 8
         stack.isUserInteractionEnabled = false
         stack.translatesAutoresizingMaskIntoConstraints = false
 
@@ -399,14 +400,14 @@ final class AfterShockActionBarHeader: UIControl {
         stack.addArrangedSubview(iconView)
 
         titleLabel.text = title
-        titleLabel.font = UIFont.systemFont(ofSize: 19, weight: .regular)
+        titleLabel.font = UIFont.systemFont(ofSize: compactTitle ? 17 : 19, weight: .regular)
         titleLabel.textColor = AfterShockTheme.primaryText
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         stack.addArrangedSubview(titleLabel)
 
         addSubview(stack)
-        let maxHeaderWidth: CGFloat = showBack ? 185.0 : 220.0
+        let maxHeaderWidth: CGFloat = showBack ? (compactTitle ? 165.0 : 185.0) : 220.0
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 2),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),

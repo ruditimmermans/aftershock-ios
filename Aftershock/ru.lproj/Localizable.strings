@@ -158,6 +158,7 @@
 /* Main Screen & Nodelist Extra */
 "Cancel" = "Отмена";
 "OK" = "ОК";
+"Add" = "Добавить";
 "Tossing…" = "Тоссинг…";
 "Address Book" = "Адресная книга";
 "Toss Inbound Packets" = "Обработать входящие пакеты";

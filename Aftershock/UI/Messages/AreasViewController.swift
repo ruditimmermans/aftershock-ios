@@ -16,6 +16,7 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
     private var cachedFontSize: CGFloat = AfterShockTheme.configuredFontSize
     private var isViewVisible = false
     private var needsReload = true
+    private var overflowBarButtonItem: UIBarButtonItem?
     private lazy var emptyStateLabel: UILabel = {
         let label = UILabel()
         label.text = NSLocalizedString("No echo areas yet.\nPoll your uplink or tap ⋮ to add an echo area.", comment: "")
@@ -49,13 +50,24 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
 
         AfterShockTheme.configureActionBar(for: self, title: "AfterShock", showBack: true)
 
-        let overflowItem = UIBarButtonItem(
-            image: AfterShockIcons.overflowMenuIcon(),
-            style: .plain,
-            target: self,
-            action: #selector(actionsTapped)
-        )
-        overflowItem.accessibilityLabel = NSLocalizedString("More options", comment: "")
+        let overflowTitle = NSLocalizedString("More options", comment: "")
+        let overflowItem: UIBarButtonItem
+        if #available(iOS 14.0, *) {
+            overflowItem = UIBarButtonItem(
+                image: AfterShockIcons.overflowMenuIcon(),
+                menu: makeOverflowMenu()
+            )
+        } else {
+            overflowItem = UIBarButtonItem(
+                image: AfterShockIcons.overflowMenuIcon(),
+                style: .plain,
+                target: self,
+                action: #selector(actionsTapped)
+            )
+        }
+        overflowItem.title = overflowTitle
+        overflowItem.accessibilityLabel = overflowTitle
+        overflowBarButtonItem = overflowItem
         navigationItem.rightBarButtonItem = overflowItem
 
         let refresh = UIRefreshControl()
@@ -137,6 +149,9 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
         echoAreas = updatedAreas
         tableView.reloadData()
         tableView.backgroundView = echoAreas.isEmpty ? emptyStateLabel : nil
+        if #available(iOS 14.0, *) {
+            overflowBarButtonItem?.menu = makeOverflowMenu()
+        }
     }
 
     @objc private func pollStateChanged() {
@@ -160,6 +175,48 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
             self?.refreshControl?.endRefreshing()
             self?.reloadAreas()
         }
+    }
+
+    @available(iOS 14.0, *)
+    func makeOverflowMenu() -> UIMenu {
+        var actions: [UIAction] = [
+            UIAction(
+                title: NSLocalizedString("Add Echo Area", comment: ""),
+                image: UIImage(systemName: "plus.circle")
+            ) { [weak self] _ in
+                self?.promptAddArea()
+            },
+            UIAction(
+                title: NSLocalizedString("Poll uplink", comment: ""),
+                image: UIImage(systemName: "arrow.triangle.2.circlepath")
+            ) { [weak self] _ in
+                self?.pollUplink()
+            },
+            UIAction(
+                title: NSLocalizedString("Toss Inbound Packets", comment: ""),
+                image: UIImage(systemName: "tray.and.arrow.down")
+            ) { [weak self] _ in
+                PollManager.shared.tossInboundNow { _ in
+                    self?.reloadAreas()
+                }
+            },
+            UIAction(
+                title: NSLocalizedString("Import .PKT or Mail Bundle", comment: ""),
+                image: UIImage(systemName: "doc.badge.plus")
+            ) { [weak self] _ in
+                self?.presentDocumentPicker()
+            }
+        ]
+        if let dupesArea = echoAreas.first(where: { $0.isDuplicates }), dupesArea.totalCount > 0 {
+            actions.append(UIAction(
+                title: NSLocalizedString("Delete All Duplicates", comment: ""),
+                image: UIImage(systemName: "trash"),
+                attributes: .destructive
+            ) { [weak self] _ in
+                self?.confirmDeleteAllDuplicates(count: dupesArea.totalCount)
+            })
+        }
+        return UIMenu(title: "", children: actions)
     }
 
     @objc private func actionsTapped() {
@@ -189,7 +246,7 @@ final class AreasViewController: UITableViewController, UIDocumentPickerDelegate
         }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        configurePopover(for: sheet, barButtonItem: navigationItem.rightBarButtonItem)
+        configurePopover(for: sheet, barButtonItem: overflowBarButtonItem)
         presentSafely(sheet)
     }
 

@@ -311,7 +311,12 @@ public final class MailNotificationManager: NSObject, UNUserNotificationCenterDe
         var payloads = [MailNotificationPayload]()
 
         if !netmail.isEmpty {
-            let sorted = netmail.sorted { $0.date > $1.date }
+            let sorted = netmail.sorted { lhs, rhs in
+                if lhs.effectiveReceivedDate != rhs.effectiveReceivedDate {
+                    return lhs.effectiveReceivedDate > rhs.effectiveReceivedDate
+                }
+                return lhs.date > rhs.date
+            }
             let latest = sorted[0]
             let senderSubtitle = formatSender(latest)
 
@@ -355,7 +360,12 @@ public final class MailNotificationManager: NSObject, UNUserNotificationCenterDe
         }
 
         if !echomail.isEmpty {
-            let sorted = echomail.sorted { $0.date > $1.date }
+            let sorted = echomail.sorted { lhs, rhs in
+                if lhs.effectiveReceivedDate != rhs.effectiveReceivedDate {
+                    return lhs.effectiveReceivedDate > rhs.effectiveReceivedDate
+                }
+                return lhs.date > rhs.date
+            }
             let latest = sorted[0]
             let uniqueAreas = Array(Set(sorted.map { $0.areaTag.uppercased() })).sorted()
 

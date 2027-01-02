@@ -71,6 +71,10 @@ public struct StoredMessage: Codable, Equatable {
         self.attributesRaw = attributesRaw
     }
 
+    public var effectiveReceivedDate: Date {
+        return receivedDate ?? date
+    }
+
     public var dedupKey: String {
         if let mid = msgId {
             let trimmed = mid.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1079,8 +1083,9 @@ public class MailStorage {
         }
 
         let sorted = sortMessagesNewestFirst(normalizedMessages)
+        let orderChanged = sorted.count == messages.count && zip(sorted, messages).contains { $0.id != $1.id }
         cachedMessagesByArea[upper] = sorted
-        if anyNormalized {
+        if anyNormalized || orderChanged {
             dirtyAreas.insert(upper)
             if var areas = cachedAreas {
                 updateAreaMetadata(&areas, tag: upper, messages: sorted)
@@ -1093,7 +1098,17 @@ public class MailStorage {
     }
 
     private func sortMessagesNewestFirst(_ messages: [StoredMessage]) -> [StoredMessage] {
-        return messages.sorted { $0.date > $1.date }
+        return messages.sorted { lhs, rhs in
+            let lhsReceived = lhs.effectiveReceivedDate
+            let rhsReceived = rhs.effectiveReceivedDate
+            if lhsReceived != rhsReceived {
+                return lhsReceived > rhsReceived
+            }
+            if lhs.date != rhs.date {
+                return lhs.date > rhs.date
+            }
+            return false
+        }
     }
 
     private func scheduleAsyncPersistence() {
@@ -1150,12 +1165,13 @@ public class MailStorage {
             if !msg.isRead {
                 unread += 1
             }
+            let sortDate = msg.effectiveReceivedDate
             if let currentLast = lastDate {
-                if msg.date > currentLast {
-                    lastDate = msg.date
+                if sortDate > currentLast {
+                    lastDate = sortDate
                 }
             } else {
-                lastDate = msg.date
+                lastDate = sortDate
             }
         }
         if let idx = areas.firstIndex(where: { $0.tag == tag }) {

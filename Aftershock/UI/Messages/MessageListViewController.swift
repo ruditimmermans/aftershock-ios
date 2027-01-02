@@ -22,6 +22,7 @@ final class MessageListViewController: UITableViewController {
     private var needsReload = true
     private var loadGeneration = 0
     private var deleteAllBarButtonItem: UIBarButtonItem?
+    private var overflowBarButtonItem: UIBarButtonItem?
 
     private lazy var emptyStateLabel: UILabel = {
         let label = UILabel()
@@ -78,21 +79,34 @@ final class MessageListViewController: UITableViewController {
         }
         AfterShockTheme.configureActionBar(for: self, title: displayTitle, showBack: true)
 
-        let overflowItem = UIBarButtonItem(
-            image: AfterShockIcons.overflowMenuIcon(),
-            style: .plain,
-            target: self,
-            action: #selector(overflowTapped)
-        )
-        overflowItem.accessibilityLabel = NSLocalizedString("More options", comment: "")
+        let overflowTitle = NSLocalizedString("More options", comment: "")
+        let overflowItem: UIBarButtonItem
+        if #available(iOS 14.0, *) {
+            overflowItem = UIBarButtonItem(
+                image: AfterShockIcons.overflowMenuIcon(),
+                menu: makeOverflowMenu()
+            )
+        } else {
+            overflowItem = UIBarButtonItem(
+                image: AfterShockIcons.overflowMenuIcon(),
+                style: .plain,
+                target: self,
+                action: #selector(overflowTapped)
+            )
+        }
+        overflowItem.title = overflowTitle
+        overflowItem.accessibilityLabel = overflowTitle
+        self.overflowBarButtonItem = overflowItem
 
+        let composeTitle = NSLocalizedString("Compose", comment: "")
         let composeItem = UIBarButtonItem(
             image: AfterShockIcons.composeIcon(),
             style: .plain,
             target: self,
             action: #selector(composeTapped)
         )
-        composeItem.accessibilityLabel = NSLocalizedString("Compose", comment: "")
+        composeItem.title = composeTitle
+        composeItem.accessibilityLabel = composeTitle
 
         if isNetmail {
             let sentItem = UIBarButtonItem(
@@ -104,24 +118,28 @@ final class MessageListViewController: UITableViewController {
             sentItem.accessibilityLabel = NSLocalizedString("Sent Netmail", comment: "")
             navigationItem.rightBarButtonItems = [overflowItem, composeItem, sentItem]
         } else if isSentNetmail {
+            let deleteAllTitle = NSLocalizedString("Delete All Sent Netmails", comment: "")
             let deleteAllItem = UIBarButtonItem(
                 image: AfterShockIcons.trashIcon(),
                 style: .plain,
                 target: self,
                 action: #selector(confirmDeleteAllTapped)
             )
-            deleteAllItem.accessibilityLabel = NSLocalizedString("Delete All Sent Netmails", comment: "")
+            deleteAllItem.title = deleteAllTitle
+            deleteAllItem.accessibilityLabel = deleteAllTitle
             deleteAllItem.isEnabled = false
             self.deleteAllBarButtonItem = deleteAllItem
             navigationItem.rightBarButtonItems = [overflowItem, deleteAllItem, composeItem]
         } else if isDuplicates {
+            let deleteAllTitle = NSLocalizedString("Delete All Duplicates", comment: "")
             let deleteAllItem = UIBarButtonItem(
                 image: AfterShockIcons.trashIcon(),
                 style: .plain,
                 target: self,
                 action: #selector(confirmDeleteAllTapped)
             )
-            deleteAllItem.accessibilityLabel = NSLocalizedString("Delete All Duplicates", comment: "")
+            deleteAllItem.title = deleteAllTitle
+            deleteAllItem.accessibilityLabel = deleteAllTitle
             deleteAllItem.isEnabled = false
             self.deleteAllBarButtonItem = deleteAllItem
             navigationItem.rightBarButtonItems = [overflowItem, deleteAllItem]
@@ -228,6 +246,9 @@ final class MessageListViewController: UITableViewController {
             self.messages = loaded
             self.tableView.reloadData()
             self.tableView.backgroundView = loaded.isEmpty ? self.emptyStateLabel : nil
+            if #available(iOS 14.0, *) {
+                self.overflowBarButtonItem?.menu = self.makeOverflowMenu()
+            }
             self.performInitialScrollIfNeeded()
         }
     }
@@ -274,6 +295,72 @@ final class MessageListViewController: UITableViewController {
         present(alert, animated: true, completion: nil)
     }
 
+    @available(iOS 14.0, *)
+    func makeOverflowMenu() -> UIMenu {
+        var actions: [UIAction] = []
+        if isNetmail {
+            actions.append(UIAction(
+                title: NSLocalizedString("Sent Netmail", comment: ""),
+                image: UIImage(systemName: "tray.and.arrow.up")
+            ) { [weak self] _ in
+                self?.openSentNetmailTapped()
+            })
+        }
+        actions.append(UIAction(
+            title: NSLocalizedString("Read All", comment: ""),
+            image: UIImage(systemName: "envelope.open")
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            MailStorage.shared.markAllRead(inArea: self.areaTag)
+            self.reloadMessages()
+        })
+        if !messages.isEmpty {
+            actions.append(UIAction(
+                title: NSLocalizedString("Go to Top", comment: ""),
+                image: UIImage(systemName: "arrow.up.to.line")
+            ) { [weak self] _ in
+                guard let self = self, self.tableView.numberOfRows(inSection: 0) > 0 else { return }
+                self.tableView.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: true)
+            })
+            actions.append(UIAction(
+                title: NSLocalizedString("Go to Bottom", comment: ""),
+                image: UIImage(systemName: "arrow.down.to.line")
+            ) { [weak self] _ in
+                guard let self = self else { return }
+                let rows = self.tableView.numberOfRows(inSection: 0)
+                guard rows > 0 else { return }
+                self.tableView.scrollToRow(at: IndexPath(row: rows - 1, section: 0), at: .bottom, animated: true)
+            })
+        }
+        if isNetmailFolder {
+            actions.append(UIAction(
+                title: NSLocalizedString("Address Book", comment: ""),
+                image: UIImage(systemName: "person.crop.rectangle.stack")
+            ) { [weak self] _ in
+                let abVC = AddressBookViewController(mode: .manage)
+                self?.navigationController?.pushViewController(abVC, animated: true)
+            })
+        }
+        if isSentNetmail && !messages.isEmpty {
+            actions.append(UIAction(
+                title: NSLocalizedString("Delete All Sent Netmails", comment: ""),
+                image: UIImage(systemName: "trash"),
+                attributes: .destructive
+            ) { [weak self] _ in
+                self?.confirmDeleteAllTapped()
+            })
+        } else if isDuplicates && !messages.isEmpty {
+            actions.append(UIAction(
+                title: NSLocalizedString("Delete All Duplicates", comment: ""),
+                image: UIImage(systemName: "trash"),
+                attributes: .destructive
+            ) { [weak self] _ in
+                self?.confirmDeleteAllTapped()
+            })
+        }
+        return UIMenu(title: "", children: actions)
+    }
+
     @objc private func overflowTapped() {
         let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
         if isNetmail {
@@ -315,7 +402,7 @@ final class MessageListViewController: UITableViewController {
         }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil))
 
-        configurePopover(for: sheet, barButtonItem: navigationItem.rightBarButtonItems?.first)
+        configurePopover(for: sheet, barButtonItem: overflowBarButtonItem)
         presentSafely(sheet)
     }
 

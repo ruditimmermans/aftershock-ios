@@ -58,6 +58,8 @@ public class PacketProcessor {
 
         logger(String(format: NSLocalizedString("Tosser: scanning %d inbound file(s)...", comment: ""), inboundFiles.count))
 
+        let batchReceivedAt = Date()
+
         for fileURL in inboundFiles {
             let filename = fileURL.lastPathComponent
             guard let data = try? Data(contentsOf: fileURL) else {
@@ -73,6 +75,7 @@ public class PacketProcessor {
                     fileURL: fileURL,
                     defaultCodepage: defaultCodepage,
                     maxMessages: maxMessages,
+                    receivedAt: batchReceivedAt,
                     summary: &summary
                 )
             } else if filename.lowercased().hasSuffix(".pkt") {
@@ -82,6 +85,7 @@ public class PacketProcessor {
                     sourceURL: fileURL,
                     defaultCodepage: defaultCodepage,
                     maxMessages: maxMessages,
+                    receivedAt: batchReceivedAt,
                     summary: &summary
                 )
             } else {
@@ -128,6 +132,7 @@ public class PacketProcessor {
         fileURL: URL,
         defaultCodepage: FidoCodepage,
         maxMessages: Int,
+        receivedAt: Date,
         summary: inout PacketProcessingSummary
     ) {
         let bundleName = fileURL.lastPathComponent
@@ -144,6 +149,7 @@ public class PacketProcessor {
                         sourceName: "\(bundleName):\(entry.filename)",
                         defaultCodepage: defaultCodepage,
                         maxMessages: maxMessages,
+                        receivedAt: receivedAt,
                         summary: &summary
                     )
                     if !ok { hadBadEntry = true }
@@ -170,6 +176,7 @@ public class PacketProcessor {
         sourceURL: URL,
         defaultCodepage: FidoCodepage,
         maxMessages: Int,
+        receivedAt: Date,
         summary: inout PacketProcessingSummary
     ) {
         let ok = tossPacketData(
@@ -177,6 +184,7 @@ public class PacketProcessor {
             sourceName: sourceName,
             defaultCodepage: defaultCodepage,
             maxMessages: maxMessages,
+            receivedAt: receivedAt,
             summary: &summary
         )
         if ok {
@@ -191,6 +199,7 @@ public class PacketProcessor {
         sourceName: String,
         defaultCodepage: FidoCodepage,
         maxMessages: Int,
+        receivedAt: Date,
         summary: inout PacketProcessingSummary
     ) -> Bool {
         do {
@@ -205,7 +214,6 @@ public class PacketProcessor {
 
             var toStore = [StoredMessage]()
             toStore.reserveCapacity(packet.messages.count)
-            let receivedAt = Date()
 
             for msg in packet.messages {
                 let tag = msg.normalizedAreaTag
@@ -313,7 +321,7 @@ public class PacketProcessor {
     /// Formats the FidoNet tearline (`--- ...`) from settings (falling back to AfterShock/iOS version).
     public static func formattedTearline(
         tearlineSetting: String?,
-        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.7"
+        version: String = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.8"
     ) -> String {
         let singleLine = (tearlineSetting ?? "")
             .replacingOccurrences(of: "\r\n", with: " ")
@@ -388,7 +396,7 @@ public class PacketProcessor {
         let serialHex = PacketProcessor.nextMsgIdSerialHex()
         let msgId = "\(origAddress.string4D) \(serialHex)"
 
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.7"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.8"
         let pidKludge = "PID: AfterShock/iOS \(version)"
         let tzutcKludge = "TZUTC: \(FidoPacket.formatTZUTC(for: now))"
 

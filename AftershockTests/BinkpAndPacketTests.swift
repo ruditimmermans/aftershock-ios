@@ -2026,6 +2026,205 @@ class BinkpAndPacketTests: XCTestCase {
         reloadedStorage.flushPendingWrites()
     }
 
+    func testInboundEchomailAndNetmailSortedByReceivedDateNewestFirst() throws {
+        var cetCal = Calendar(identifier: .gregorian)
+        cetCal.timeZone = TimeZone(secondsFromGMT: 3600)!
+
+        let t1613 = cetCal.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 16, minute: 13, second: 0))!
+        let t1650 = cetCal.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 16, minute: 50, second: 0))!
+        let t1700 = cetCal.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 17, minute: 0, second: 0))!
+        let t1711 = cetCal.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 17, minute: 11, second: 0))!
+        let t1752 = cetCal.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 17, minute: 52, second: 0))!
+
+        // 1. Newly received echomail (written 16:13, received 17:52) must appear at top ahead of 17:11 outbound message
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let outboundMsg = StoredMessage(
+            areaTag: "AFTERSHOCK",
+            fromName: "Rudi Timmermans",
+            toName: "August Abolins",
+            fromAddress: "2:292/140",
+            toAddress: "2:292/854",
+            subject: "Outbound 17:11",
+            date: t1711,
+            dateString: FidoPacket.formatFTS1Date(t1711, timeZone: cetCal.timeZone),
+            receivedDate: nil,
+            body: "Sent earlier",
+            kludges: [],
+            msgId: "2:292/140 6b392001",
+            replyId: nil,
+            isRead: true,
+            isOutbound: true,
+            isSent: true
+        )
+        let earlierReceivedMsg = StoredMessage(
+            areaTag: "AFTERSHOCK",
+            fromName: "Older Sender",
+            toName: "All",
+            fromAddress: "2:292/100",
+            toAddress: "2:292/140",
+            subject: "Received 17:00",
+            date: t1650,
+            dateString: FidoPacket.formatFTS1Date(t1650, timeZone: cetCal.timeZone),
+            receivedDate: t1700,
+            body: "Arrived at 17:00",
+            kludges: ["TZUTC: 0100"],
+            msgId: "2:292/100 6b392002",
+            replyId: nil
+        )
+        let laterReceivedOlderWrittenMsg = StoredMessage(
+            areaTag: "AFTERSHOCK",
+            fromName: "Tolik Vdovichev",
+            toName: "Rudi Timmermans",
+            fromAddress: "2:385/180",
+            toAddress: "2:292/140",
+            subject: "Received 17:52 (written 16:13)",
+            date: t1613,
+            dateString: FidoPacket.formatFTS1Date(t1613, timeZone: cetCal.timeZone),
+            receivedDate: t1752,
+            body: "Arrived most recently",
+            kludges: ["TZUTC: 0100"],
+            msgId: "2:385/180 6b392247",
+            replyId: nil
+        )
+
+        XCTAssertEqual(storage.addMessages([outboundMsg, earlierReceivedMsg, laterReceivedOlderWrittenMsg]), 3)
+        let aftershockMsgs = storage.getMessages(inArea: "AFTERSHOCK")
+        XCTAssertEqual(aftershockMsgs.map { $0.subject }, [
+            "Received 17:52 (written 16:13)",
+            "Outbound 17:11",
+            "Received 17:00"
+        ])
+        XCTAssertEqual(storage.getAreas().first(where: { $0.tag == "AFTERSHOCK" })?.lastMessageDate, t1752)
+
+        // 2. Retention pruning by maxMessagesPerArea must keep the most recently received messages
+        _ = storage.addMessages(
+            [outboundMsg, earlierReceivedMsg, laterReceivedOlderWrittenMsg].map { msg in
+                StoredMessage(
+                    areaTag: "PRUNE.RECV",
+                    fromName: msg.fromName,
+                    toName: msg.toName,
+                    fromAddress: msg.fromAddress,
+                    toAddress: msg.toAddress,
+                    subject: msg.subject,
+                    date: msg.date,
+                    dateString: msg.dateString,
+                    receivedDate: msg.receivedDate,
+                    body: msg.body,
+                    kludges: msg.kludges,
+                    msgId: msg.msgId,
+                    replyId: msg.replyId,
+                    isOutbound: msg.isOutbound,
+                    isSent: msg.isSent
+                )
+            },
+            maxMessagesPerArea: 2
+        )
+        XCTAssertEqual(storage.getMessages(inArea: "PRUNE.RECV").map { $0.subject }, [
+            "Received 17:52 (written 16:13)",
+            "Outbound 17:11"
+        ])
+
+        // 3. Two sequential PacketProcessor tosses put the later-tossed older-written message at index 0
+        let processor = PacketProcessor(storage: storage, logger: { _ in })
+        let orig = try FTNAddress(address: "2:292/854")
+        let dest = try FTNAddress(address: "2:292/140")
+
+        let firstPollNewerWritten = FidoPackedMessage(
+            origAddress: orig,
+            destAddress: dest,
+            dateString: "02 Jan 27  17:11:00",
+            toName: "All",
+            fromName: "First Poll Sender",
+            subject: "Poll 1 Newer Written",
+            areaTag: "POLL.ORDER",
+            body: "Arrived in poll 1",
+            kludges: ["MSGID: 2:292/854 aa000001", "TZUTC: 0100"],
+            msgId: "2:292/854 aa000001",
+            charset: .utf8
+        )
+        let pkt1 = FidoPacket(header: FidoPacketHeader(origAddress: orig, destAddress: dest), messages: [firstPollNewerWritten]).serialize(codepage: .utf8)
+        _ = try storage.saveInboundFile(data: pkt1, filename: "poll1.pkt")
+        XCTAssertEqual(processor.processInboundDirectory(settings: nil).messagesTossed, 1)
+
+        Thread.sleep(forTimeInterval: 0.02)
+
+        let secondPollOlderWritten = FidoPackedMessage(
+            origAddress: orig,
+            destAddress: dest,
+            dateString: "01 Jan 27  14:21:00",
+            toName: "All",
+            fromName: "Second Poll Sender",
+            subject: "Poll 2 Older Written",
+            areaTag: "POLL.ORDER",
+            body: "Arrived in poll 2",
+            kludges: ["MSGID: 2:292/854 aa000002", "TZUTC: -0500"],
+            msgId: "2:292/854 aa000002",
+            charset: .utf8
+        )
+        let pkt2 = FidoPacket(header: FidoPacketHeader(origAddress: orig, destAddress: dest), messages: [secondPollOlderWritten]).serialize(codepage: .utf8)
+        _ = try storage.saveInboundFile(data: pkt2, filename: "poll2.pkt")
+        XCTAssertEqual(processor.processInboundDirectory(settings: nil).messagesTossed, 1)
+
+        XCTAssertEqual(storage.getMessages(inArea: "POLL.ORDER").map { $0.subject }, [
+            "Poll 2 Older Written",
+            "Poll 1 Newer Written"
+        ])
+
+        // 4. Reloading legacy on-disk JSON sorted by written date automatically re-sorts by receivedDate
+        let legacyArea = "LEGACY.RECEIVED"
+        let legacyHash = FidoCrypto.encodeHex(FidoCrypto.md5(Data(legacyArea.utf8)))
+        let legacyURL = storage.msgbaseDirectory.appendingPathComponent("area_\(legacyHash).json")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let legacyOrderPayload = try encoder.encode([
+            StoredMessage(
+                areaTag: legacyArea,
+                fromName: "Rudi",
+                toName: "All",
+                fromAddress: "2:292/140",
+                toAddress: "2:292/854",
+                subject: "Written 17:11",
+                date: t1711,
+                dateString: "02 Jan 27  17:11:00",
+                receivedDate: nil,
+                body: "First on disk",
+                kludges: [],
+                msgId: "2:292/140 leg00001",
+                replyId: nil,
+                isRead: true,
+                isOutbound: true,
+                isSent: true
+            ),
+            StoredMessage(
+                areaTag: legacyArea,
+                fromName: "Tolik",
+                toName: "Rudi",
+                fromAddress: "2:385/180",
+                toAddress: "2:292/140",
+                subject: "Received 17:52",
+                date: t1613,
+                dateString: "02 Jan 27  16:13:00",
+                receivedDate: t1752,
+                body: "Second on disk",
+                kludges: ["TZUTC: 0100"],
+                msgId: "2:385/180 leg00002",
+                replyId: nil
+            )
+        ])
+        try legacyOrderPayload.write(to: legacyURL, options: .atomic)
+
+        let reopened = MailStorage(rootDirectory: tempRoot)
+        XCTAssertEqual(reopened.getMessages(inArea: legacyArea).map { $0.subject }, [
+            "Received 17:52",
+            "Written 17:11"
+        ])
+        reopened.flushPendingWrites()
+
+        // 5. Single-digit FTS-0001 day strings parse cleanly
+        let parsedSingleDigit = try XCTUnwrap(FidoPacket.parseFTS1Date(" 2 Jan 27  16:13:00", timeZone: cetCal.timeZone))
+        XCTAssertEqual(parsedSingleDigit.timeIntervalSince1970, t1613.timeIntervalSince1970, accuracy: 1.0)
+    }
+
     // MARK: - Console, Binkp & Tosser Log Localization Tests
 
     func testBinkpAndTosserLogLocalizationAcrossSupportedLanguages() throws {
