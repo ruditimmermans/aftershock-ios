@@ -21,6 +21,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "2.8",
+          "buildVersion": "21",
+          "date": "2027-01-02T17:27:37Z",
+          "localizedDescription": "Automated iOS IPA build for AfterShock **v2.8** (build 21).\n\n- **Tag**: `v2.8`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `3324c17`\n\n## What's Changed\n* Configure App Store / TestFlight signing and GitHub CI workflow by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/25\n* v2.8: Sort incoming mail by received date, fix ellipsis menu, and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/26\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.7...v2.8",
+          "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.8/Aftershock-2.8-unsigned.ipa",
+          "size": 1276255,
+          "sha256": "be5687365c43689c40d1081607e8296965e577b54c3d693497d92fd6851d544c",
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "2.7",
           "buildVersion": "20",
           "date": "2027-01-02T09:06:27Z",
@@ -215,6 +225,16 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "2.8",
+              "buildVersion": "21",
+              "date": "2027-01-02T17:27:37Z",
+              "localizedDescription": "Automated iOS IPA build for AfterShock **v2.8** (build 21).\n\n- **Tag**: `v2.8`\n- **Configuration**: `Release`\n- **Signing**: `unsigned`\n- **Commit**: `3324c17`\n\n## What's Changed\n* Configure App Store / TestFlight signing and GitHub CI workflow by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/25\n* v2.8: Sort incoming mail by received date, fix ellipsis menu, and update apps.json by @ruditimmermans in https://github.com/ruditimmermans/aftershock-ios/pull/26\n\n\n**Full Changelog**: https://github.com/ruditimmermans/aftershock-ios/compare/v2.7...v2.8",
+              "downloadURL": "https://github.com/ruditimmermans/aftershock-ios/releases/download/v2.8/Aftershock-2.8-unsigned.ipa",
+              "size": 1276255,
+              "sha256": "be5687365c43689c40d1081607e8296965e577b54c3d693497d92fd6851d544c",
+              "minOSVersion": "15.0"
+            },
             {
               "version": "2.7",
               "buildVersion": "20",
