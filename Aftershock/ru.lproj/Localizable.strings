@@ -271,3 +271,33 @@
 "Nodelist: downloading latest nodelist from %@…" = "Нодлист: загрузка свежего нодлиста с %@…";
 "Nodelist: updated %@ (%d nodes)" = "Нодлист: обновлён %@ (%d узлов)";
 "Nodelist: update failed — %@" = "Нодлист: ошибка обновления — %@";
+
+/* Mail Cleanup */
+"Mail Cleanup" = "Очистка почты";
+"Automatically or manually remove read messages older than 30 days. Echomail cleanup covers echo areas and Duplicates; Netmail cleanup covers Netmail and Sent Netmail. Unread and unsent messages are always kept." = "Автоматическое или ручное удаление прочитанных сообщений старше 30 дней. Очистка Echomail затрагивает эхоконференции и Дубликаты; очистка Netmail затрагивает Netmail и Отправленный Netmail. Непрочитанные и неотправленные сообщения всегда сохраняются.";
+"Monthly Echomail Cleanup" = "Ежемесячная очистка Echomail";
+"Monthly Netmail Cleanup" = "Ежемесячная очистка Netmail";
+"Clean Up Echomail Now" = "Очистить Echomail сейчас";
+"Clean Up Netmail Now" = "Очистить Netmail сейчас";
+"Cleaning…" = "Очистка…";
+"%d eligible" = "К удалению: %d";
+"Up to date" = "Актуально";
+"Echomail Cleanup" = "Очистка Echomail";
+"Netmail Cleanup" = "Очистка Netmail";
+"No read Echomail messages older than 30 days were found. Unread and unsent messages are always kept." = "Прочитанных писем Echomail старше 30 дней не найдено. Непрочитанные и неотправленные сообщения всегда сохраняются.";
+"No read Netmail messages older than 30 days were found. Unread and unsent messages are always kept." = "Прочитанных писем Netmail старше 30 дней не найдено. Непрочитанные и неотправленные сообщения всегда сохраняются.";
+"Last cleanup: %@" = "Последняя очистка: %@";
+"Clean Up Echomail" = "Очистка Echomail";
+"Clean Up Netmail" = "Очистка Netmail";
+"Delete %d read Echomail message(s) older than 30 days (%d in echo areas, %d in Duplicates)? Unread and unsent messages will be kept. This cannot be undone." = "Удалить %d прочитанных писем Echomail старше 30 дней (%d в эхоконференциях, %d в дубликатах)? Непрочитанные и неотправленные сообщения будут сохранены. Это действие нельзя отменить.";
+"Delete %d read Echomail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone." = "Удалить %d прочитанных писем Echomail старше 30 дней? Непрочитанные и неотправленные сообщения будут сохранены. Это действие нельзя отменить.";
+"Delete %d read Netmail message(s) older than 30 days (%d in Netmail, %d in Sent Netmail)? Unread and unsent messages will be kept. This cannot be undone." = "Удалить %d прочитанных писем Netmail старше 30 дней (%d во входящих Netmail, %d в отправленных Netmail)? Непрочитанные и неотправленные сообщения будут сохранены. Это действие нельзя отменить.";
+"Delete %d read Netmail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone." = "Удалить %d прочитанных писем Netmail старше 30 дней? Непрочитанные и неотправленные сообщения будут сохранены. Это действие нельзя отменить.";
+"Clean Up" = "Очистить";
+"Cleanup Complete" = "Очистка завершена";
+"Removed %d read Echomail message(s) older than 30 days." = "Удалено %d прочитанных писем Echomail старше 30 дней.";
+"Removed %d read Netmail message(s) older than 30 days." = "Удалено %d прочитанных писем Netmail старше 30 дней.";
+"Manual cleanup: removed %d old Echomail message(s)" = "Ручная очистка: удалено %d старых писем Echomail";
+"Manual cleanup: removed %d old Netmail message(s)" = "Ручная очистка: удалено %d старых писем Netmail";
+"Monthly cleanup: removed %d old Echomail message(s)" = "Ежемесячная очистка: удалено %d старых писем Echomail";
+"Monthly cleanup: removed %d old Netmail message(s)" = "Ежемесячная очистка: удалено %d старых писем Netmail";

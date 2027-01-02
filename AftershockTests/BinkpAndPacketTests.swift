@@ -2123,7 +2123,11 @@ class BinkpAndPacketTests: XCTestCase {
             ("Notifications: delivered alert for %@", ["2 Netmail"]),
             ("Nodelist: downloading latest nodelist from %@…", ["https://nodelist.fidonet.cc"]),
             ("Nodelist: updated %@ (%d nodes)", ["nodelist.360", 1200]),
-            ("Nodelist: update failed — %@", ["Timeout"])
+            ("Nodelist: update failed — %@", ["Timeout"]),
+            ("Manual cleanup: removed %d old Echomail message(s)", [5]),
+            ("Manual cleanup: removed %d old Netmail message(s)", [3]),
+            ("Monthly cleanup: removed %d old Echomail message(s)", [12]),
+            ("Monthly cleanup: removed %d old Netmail message(s)", [4])
         ]
 
         var tables: [String: [String: String]] = [:]
@@ -2159,7 +2163,9 @@ class BinkpAndPacketTests: XCTestCase {
             "Binkp: session complete in %.1fs (sent: %d file(s) / %lld B, recv: %d file(s) / %lld B)",
             "Tosser: no files in inbound queue",
             "Tosser: scanning %d inbound file(s)...",
-            "Tosser done: %d pkt(s), %d msg(s) tossed, %d dupe(s), %d bad"
+            "Tosser done: %d pkt(s), %d msg(s) tossed, %d dupe(s), %d bad",
+            "Manual cleanup: removed %d old Echomail message(s)",
+            "Monthly cleanup: removed %d old Netmail message(s)"
         ]
         for key in translatedSampleKeys {
             XCTAssertNotEqual(nlTable[key], enTable[key], "Dutch translation missing for '\(key)'")
@@ -2930,6 +2936,367 @@ class BinkpAndPacketTests: XCTestCase {
         XCTAssertEqual(spy.recordedPort, 24554)
         XCTAssertEqual(spy.recordedAllowIPv6, true)
         XCTAssertTrue(logs.contains { $0.contains("[\(globalIPv6)]:24554") })
+    }
+
+    // MARK: - Mail Cleanup (Manual & Monthly Retention) Tests
+
+    func testMailStorageRetentionCleanupPreservesUnreadAndUnsentAcrossEchomailAndNetmail() throws {
+        let storage = MailStorage(rootDirectory: tempRoot)
+        storage.ensureAreaExists(tag: "FIDOTEST", description: "FidoNet Test Area")
+        storage.ensureAreaExists(tag: "OLDONLY.ECHO", description: "Only Old Read")
+
+        let now = Date(timeIntervalSince1970: 1_798_000_000)
+        let oldDate = now.addingTimeInterval(-45 * 24 * 60 * 60)
+        let recentDate = now.addingTimeInterval(-10 * 24 * 60 * 60)
+
+        func makeMsg(
+            id: String,
+            area: String,
+            subject: String,
+            date: Date,
+            isRead: Bool,
+            isOutbound: Bool = false,
+            isSent: Bool = false
+        ) -> StoredMessage {
+            return StoredMessage(
+                id: id,
+                areaTag: area,
+                originalAreaTag: area == MailStorage.duplicateEchomailTag ? "FIDOTEST" : nil,
+                fromName: "Alice",
+                toName: "Bob",
+                fromAddress: "2:292/100",
+                toAddress: "2:292/854.1",
+                subject: subject,
+                date: date,
+                dateString: FidoPacket.formatFTS1Date(date),
+                body: "Body \(subject)",
+                kludges: [],
+                msgId: "2:292/100 \(id)",
+                replyId: nil,
+                isRead: isRead,
+                isOutbound: isOutbound,
+                isSent: isSent
+            )
+        }
+
+        let seedMessages = [
+            makeMsg(id: "e_old_read", area: "FIDOTEST", subject: "Echo Old Read", date: oldDate, isRead: true),
+            makeMsg(id: "e_old_unread", area: "FIDOTEST", subject: "Echo Old Unread", date: oldDate, isRead: false),
+            makeMsg(id: "e_old_unsent", area: "FIDOTEST", subject: "Echo Old Unsent", date: oldDate, isRead: true, isOutbound: true, isSent: false),
+            makeMsg(id: "e_recent_read", area: "FIDOTEST", subject: "Echo Recent Read", date: recentDate, isRead: true),
+            makeMsg(id: "o_old_read", area: "OLDONLY.ECHO", subject: "Only Old Read", date: oldDate, isRead: true),
+            makeMsg(id: "d_old_read", area: MailStorage.duplicateEchomailTag, subject: "Dup Old Read", date: oldDate, isRead: true),
+            makeMsg(id: "d_old_unread", area: MailStorage.duplicateEchomailTag, subject: "Dup Old Unread", date: oldDate, isRead: false),
+            makeMsg(id: "n_old_read", area: MailStorage.netmailTag, subject: "Net Old Read", date: oldDate, isRead: true),
+            makeMsg(id: "n_old_unread", area: MailStorage.netmailTag, subject: "Net Old Unread", date: oldDate, isRead: false),
+            makeMsg(id: "n_recent_read", area: MailStorage.netmailTag, subject: "Net Recent Read", date: recentDate, isRead: true),
+            makeMsg(id: "s_old_sent", area: MailStorage.sentNetmailTag, subject: "Sent Old Read", date: oldDate, isRead: true, isOutbound: true, isSent: true),
+            makeMsg(id: "s_old_unsent", area: MailStorage.sentNetmailTag, subject: "Sent Old Unsent", date: oldDate, isRead: true, isOutbound: true, isSent: false),
+            makeMsg(id: "s_recent_sent", area: MailStorage.sentNetmailTag, subject: "Sent Recent", date: recentDate, isRead: true, isOutbound: true, isSent: true)
+        ]
+        XCTAssertEqual(storage.addMessages(seedMessages), seedMessages.count)
+
+        // Dry-run preview must report exact counts without deleting anything
+        let echoPreview = storage.previewCleanup(scope: .echomail, olderThanDays: 30, referenceDate: now)
+        XCTAssertEqual(echoPreview.echomailAreasRemoved, 2)
+        XCTAssertEqual(echoPreview.duplicatesRemoved, 1)
+        XCTAssertEqual(echoPreview.echomailRemoved, 3)
+        XCTAssertEqual(echoPreview.netmailRemoved, 0)
+        XCTAssertEqual(storage.getMessages(inArea: "FIDOTEST").count, 4)
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.duplicateEchomailTag).count, 2)
+
+        // Execute Echomail cleanup: Netmail & Sent Netmail remain untouched, echo subscriptions stay intact
+        let echoResult = storage.cleanupMessages(scope: .echomail, olderThanDays: 30, referenceDate: now)
+        XCTAssertEqual(echoResult, echoPreview)
+
+        let remainingFido = storage.getMessages(inArea: "FIDOTEST")
+        XCTAssertEqual(Set(remainingFido.map { $0.id }), Set(["e_old_unread", "e_old_unsent", "e_recent_read"]))
+        XCTAssertEqual(storage.getMessages(inArea: "OLDONLY.ECHO").count, 0)
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.duplicateEchomailTag).map { $0.id }, ["d_old_unread"])
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.netmailTag).count, 3)
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.sentNetmailTag).count, 3)
+
+        let areasAfterEcho = storage.getAreas()
+        let oldOnlyMeta = try XCTUnwrap(areasAfterEcho.first(where: { $0.tag == "OLDONLY.ECHO" }))
+        XCTAssertEqual(oldOnlyMeta.areaDescription, "Only Old Read")
+        XCTAssertEqual(oldOnlyMeta.totalCount, 0)
+        XCTAssertEqual(oldOnlyMeta.unreadCount, 0)
+
+        // Execute Netmail cleanup: cleans read Netmail & Sent Netmail > 30 days, keeping unread & unsent
+        let netPreview = storage.previewCleanup(scope: .netmail, olderThanDays: 30, referenceDate: now)
+        XCTAssertEqual(netPreview.inboxNetmailRemoved, 1)
+        XCTAssertEqual(netPreview.sentNetmailRemoved, 1)
+        XCTAssertEqual(netPreview.netmailRemoved, 2)
+
+        let netResult = storage.cleanupMessages(scope: .netmail, olderThanDays: 30, referenceDate: now)
+        XCTAssertEqual(netResult, netPreview)
+        XCTAssertEqual(Set(storage.getMessages(inArea: MailStorage.netmailTag).map { $0.id }), Set(["n_old_unread", "n_recent_read"]))
+        XCTAssertEqual(Set(storage.getMessages(inArea: MailStorage.sentNetmailTag).map { $0.id }), Set(["s_old_unsent", "s_recent_sent"]))
+
+        // Verify persistence across disk reload
+        let reopened = MailStorage(rootDirectory: tempRoot)
+        XCTAssertEqual(Set(reopened.getMessages(inArea: "FIDOTEST").map { $0.id }), Set(["e_old_unread", "e_old_unsent", "e_recent_read"]))
+        XCTAssertTrue(reopened.getMessages(inArea: "OLDONLY.ECHO").isEmpty)
+        XCTAssertEqual(reopened.getAreas().first(where: { $0.tag == "OLDONLY.ECHO" })?.areaDescription, "Only Old Read")
+        XCTAssertEqual(reopened.getMessages(inArea: MailStorage.duplicateEchomailTag).map { $0.id }, ["d_old_unread"])
+        XCTAssertEqual(Set(reopened.getMessages(inArea: MailStorage.netmailTag).map { $0.id }), Set(["n_old_unread", "n_recent_read"]))
+        XCTAssertEqual(Set(reopened.getMessages(inArea: MailStorage.sentNetmailTag).map { $0.id }), Set(["s_old_unsent", "s_recent_sent"]))
+    }
+
+    func testMailCleanupManagerMonthlyScheduleAndManualCleanup() throws {
+        var utcCal = Calendar(identifier: .gregorian)
+        utcCal.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let jan31 = utcCal.date(from: DateComponents(year: 2027, month: 1, day: 31, hour: 12, minute: 0, second: 0))!
+        let feb15 = utcCal.date(from: DateComponents(year: 2027, month: 2, day: 15, hour: 12, minute: 0, second: 0))!
+        let feb28 = utcCal.date(from: DateComponents(year: 2027, month: 2, day: 28, hour: 12, minute: 0, second: 0))!
+        let mar05 = utcCal.date(from: DateComponents(year: 2027, month: 3, day: 5, hour: 12, minute: 0, second: 0))!
+        let apr10 = utcCal.date(from: DateComponents(year: 2027, month: 4, day: 10, hour: 12, minute: 0, second: 0))!
+
+        XCTAssertTrue(MailCleanupManager.isMonthlyCleanupDue(lastRun: nil, now: jan31, calendar: utcCal))
+        XCTAssertFalse(MailCleanupManager.isMonthlyCleanupDue(lastRun: jan31, now: feb15, calendar: utcCal))
+        XCTAssertTrue(MailCleanupManager.isMonthlyCleanupDue(lastRun: jan31, now: feb28, calendar: utcCal))
+
+        let suiteName = "AftershockMailCleanupTest_\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let oldEchoDate = jan31.addingTimeInterval(-45 * 24 * 60 * 60)
+        let oldNetDate = jan31.addingTimeInterval(-45 * 24 * 60 * 60)
+        let febOldEchoDate = jan31.addingTimeInterval(2 * 24 * 60 * 60) // >30 days old by mar05
+
+        _ = storage.addMessages([
+            StoredMessage(
+                id: "mc_echo_1",
+                areaTag: "FIDOTEST",
+                fromName: "Alice",
+                toName: "All",
+                fromAddress: "2:292/100",
+                toAddress: "2:292/854",
+                subject: "Old Echo 1",
+                date: oldEchoDate,
+                dateString: FidoPacket.formatFTS1Date(oldEchoDate),
+                body: "Old 1",
+                kludges: [],
+                msgId: "2:292/100 mc0001",
+                replyId: nil,
+                isRead: true
+            ),
+            StoredMessage(
+                id: "mc_echo_2",
+                areaTag: "FIDOTEST",
+                fromName: "Alice",
+                toName: "All",
+                fromAddress: "2:292/100",
+                toAddress: "2:292/854",
+                subject: "Old Echo 2",
+                date: febOldEchoDate,
+                dateString: FidoPacket.formatFTS1Date(febOldEchoDate),
+                body: "Old 2",
+                kludges: [],
+                msgId: "2:292/100 mc0002",
+                replyId: nil,
+                isRead: true
+            ),
+            StoredMessage(
+                id: "mc_net_1",
+                areaTag: MailStorage.netmailTag,
+                fromName: "Bob",
+                toName: "Rudi",
+                fromAddress: "2:292/101",
+                toAddress: "2:292/854.1",
+                subject: "Old Netmail",
+                date: oldNetDate,
+                dateString: FidoPacket.formatFTS1Date(oldNetDate),
+                body: "Net 1",
+                kludges: [],
+                msgId: "2:292/101 mc0003",
+                replyId: nil,
+                isRead: true
+            )
+        ])
+
+        var loggedMessages: [String] = []
+        let manager = MailCleanupManager(
+            storage: storage,
+            defaults: defaults,
+            calendar: utcCal,
+            logger: { loggedMessages.append($0) }
+        )
+
+        // 1. Both monthly toggles OFF -> scheduled check does nothing
+        XCTAssertFalse(manager.isMonthlyEchomailEnabled)
+        XCTAssertFalse(manager.isMonthlyNetmailEnabled)
+        let expDisabled = expectation(description: "Disabled scheduled cleanup")
+        manager.runScheduledCleanupIfDue(now: jan31) { result in
+            XCTAssertNil(result)
+            expDisabled.fulfill()
+        }
+        wait(for: [expDisabled], timeout: 2.0)
+        XCTAssertEqual(storage.getMessages(inArea: "FIDOTEST").count, 2)
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.netmailTag).count, 1)
+
+        // 2. Enable only Monthly Echomail Cleanup -> cleans Echomail on first due run, leaves Netmail alone
+        SettingsHelper.persistMailCleanupPreferences(monthlyCleanEchomail: true, monthlyCleanNetmail: false, to: defaults)
+        XCTAssertTrue(manager.isMonthlyEchomailEnabled)
+        XCTAssertFalse(manager.isMonthlyNetmailEnabled)
+
+        let expFirstMonthly = expectation(description: "First monthly echomail cleanup")
+        manager.runScheduledCleanupIfDue(now: jan31) { result in
+            XCTAssertEqual(result?.echomailRemoved, 1)
+            XCTAssertEqual(result?.netmailRemoved, 0)
+            expFirstMonthly.fulfill()
+        }
+        wait(for: [expFirstMonthly], timeout: 2.0)
+        XCTAssertEqual(storage.getMessages(inArea: "FIDOTEST").map { $0.id }, ["mc_echo_2"])
+        XCTAssertEqual(storage.getMessages(inArea: MailStorage.netmailTag).count, 1)
+        XCTAssertEqual(manager.lastCleanupDate(for: .echomail), jan31)
+        XCTAssertNil(manager.lastCleanupDate(for: .netmail))
+        XCTAssertTrue(loggedMessages.contains(String(
+            format: NSLocalizedString("Monthly cleanup: removed %d old Echomail message(s)", comment: ""),
+            1
+        )))
+
+        // 3. Re-checking before 1 month passes skips cleanup
+        let expNotDueYet = expectation(description: "Monthly cleanup not due on Feb 15")
+        manager.runScheduledCleanupIfDue(now: feb15) { result in
+            XCTAssertNil(result)
+            expNotDueYet.fulfill()
+        }
+        wait(for: [expNotDueYet], timeout: 2.0)
+
+        // 4. Re-checking after 1 month passes (Mar 5) runs Echomail cleanup again
+        let expNextMonth = expectation(description: "Monthly cleanup due on Mar 5")
+        manager.runScheduledCleanupIfDue(now: mar05) { result in
+            XCTAssertEqual(result?.echomailRemoved, 1)
+            expNextMonth.fulfill()
+        }
+        wait(for: [expNextMonth], timeout: 2.0)
+        XCTAssertTrue(storage.getMessages(inArea: "FIDOTEST").isEmpty)
+        XCTAssertEqual(manager.lastCleanupDate(for: .echomail), mar05)
+
+        // 5. Manual cleanup for Netmail works even when monthly Netmail auto-cleanup is OFF
+        let manualNetResult = manager.cleanNowSync(scope: .netmail, referenceDate: apr10)
+        XCTAssertEqual(manualNetResult.netmailRemoved, 1)
+        XCTAssertTrue(storage.getMessages(inArea: MailStorage.netmailTag).isEmpty)
+        XCTAssertEqual(manager.lastCleanupDate(for: .netmail), apr10)
+        XCTAssertTrue(loggedMessages.contains(String(
+            format: NSLocalizedString("Manual cleanup: removed %d old Netmail message(s)", comment: ""),
+            1
+        )))
+    }
+
+    func testMailCleanupSettingsPersistenceAndLocalizationAcrossSupportedLanguages() throws {
+        let suiteName = "AftershockMailCleanupSettingsTest_\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // Defaults must be false (opt-in)
+        let initialRaw = SettingsHelper.loadRawSettings(from: defaults)
+        XCTAssertFalse(initialRaw.monthlyCleanEchomail)
+        XCTAssertFalse(initialRaw.monthlyCleanNetmail)
+
+        // Immediate persistence updates UserDefaults cleanly
+        SettingsHelper.persistMailCleanupPreferences(
+            monthlyCleanEchomail: true,
+            monthlyCleanNetmail: false,
+            to: defaults
+        )
+        var loaded = SettingsHelper.loadRawSettings(from: defaults)
+        XCTAssertTrue(loaded.monthlyCleanEchomail)
+        XCTAssertFalse(loaded.monthlyCleanNetmail)
+
+        // Full saveSettings & retrieveSettings round-trip
+        var raw = SettingsHelper.RawSettings.defaults()
+        raw.sysopName = "Rudi Timmermans"
+        raw.stationName = "AfterShock Point"
+        raw.location = "Belgium"
+        raw.ftnAddrs = "2:292/854.1"
+        raw.uplinkFtnAddr = "2:292/854"
+        raw.uplinkInetAddr = "binkd.example.org"
+        raw.monthlyCleanEchomail = true
+        raw.monthlyCleanNetmail = true
+
+        let saved = try SettingsHelper.saveSettings(raw, to: defaults)
+        XCTAssertTrue(saved.monthlyCleanEchomail)
+        XCTAssertTrue(saved.monthlyCleanNetmail)
+        XCTAssertTrue(InstanceSettings(saved).monthlyCleanEchomail)
+        XCTAssertTrue(InstanceSettings(saved).monthlyCleanNetmail)
+
+        let retrieved = try SettingsHelper.retrieveSettings(from: defaults)
+        XCTAssertTrue(retrieved.monthlyCleanEchomail)
+        XCTAssertTrue(retrieved.monthlyCleanNetmail)
+
+        defaults.set("no", forKey: SettingsHelper.Keys.monthlyCleanEchomail)
+        defaults.set("yes", forKey: SettingsHelper.Keys.monthlyCleanNetmail)
+        loaded = SettingsHelper.loadRawSettings(from: defaults)
+        XCTAssertFalse(loaded.monthlyCleanEchomail)
+        XCTAssertTrue(loaded.monthlyCleanNetmail)
+
+        // Verify all new Mail Cleanup UI strings exist and are translated in en, nl, ru
+        let appBundle = Bundle(for: BinkpClient.self)
+        let cleanupNoArgKeys = [
+            "Mail Cleanup",
+            "Automatically or manually remove read messages older than 30 days. Echomail cleanup covers echo areas and Duplicates; Netmail cleanup covers Netmail and Sent Netmail. Unread and unsent messages are always kept.",
+            "Monthly Echomail Cleanup",
+            "Monthly Netmail Cleanup",
+            "Clean Up Echomail Now",
+            "Clean Up Netmail Now",
+            "Cleaning…",
+            "Up to date",
+            "Echomail Cleanup",
+            "Netmail Cleanup",
+            "No read Echomail messages older than 30 days were found. Unread and unsent messages are always kept.",
+            "No read Netmail messages older than 30 days were found. Unread and unsent messages are always kept.",
+            "Clean Up Echomail",
+            "Clean Up Netmail",
+            "Clean Up",
+            "Cleanup Complete"
+        ]
+        let cleanupFormatChecks: [(key: String, args: [CVarArg])] = [
+            ("%d eligible", [4]),
+            ("Last cleanup: %@", ["02 Jan 27  08:00"]),
+            ("Delete %d read Echomail message(s) older than 30 days (%d in echo areas, %d in Duplicates)? Unread and unsent messages will be kept. This cannot be undone.", [10, 7, 3]),
+            ("Delete %d read Echomail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone.", [10]),
+            ("Delete %d read Netmail message(s) older than 30 days (%d in Netmail, %d in Sent Netmail)? Unread and unsent messages will be kept. This cannot be undone.", [8, 5, 3]),
+            ("Delete %d read Netmail message(s) older than 30 days? Unread and unsent messages will be kept. This cannot be undone.", [8]),
+            ("Removed %d read Echomail message(s) older than 30 days.", [10]),
+            ("Removed %d read Netmail message(s) older than 30 days.", [8])
+        ]
+
+        var tables: [String: [String: String]] = [:]
+        for lang in ["en", "nl", "ru"] {
+            let lprojPath = try XCTUnwrap(appBundle.path(forResource: lang, ofType: "lproj"), "Missing \(lang).lproj")
+            let stringsPath = (lprojPath as NSString).appendingPathComponent("Localizable.strings")
+            let dict = try XCTUnwrap(NSDictionary(contentsOfFile: stringsPath) as? [String: String])
+            tables[lang] = dict
+
+            for key in cleanupNoArgKeys {
+                let value = dict[key]
+                XCTAssertNotNil(value, "Missing key '\(key)' in \(lang).lproj")
+                XCTAssertFalse((value ?? "").isEmpty, "Empty value for '\(key)' in \(lang).lproj")
+            }
+            for item in cleanupFormatChecks {
+                let template = try XCTUnwrap(dict[item.key], "Missing format key '\(item.key)' in \(lang).lproj")
+                let formatted = String(format: template, arguments: item.args)
+                XCTAssertFalse(formatted.isEmpty)
+            }
+        }
+
+        let enTable = try XCTUnwrap(tables["en"])
+        let nlTable = try XCTUnwrap(tables["nl"])
+        let ruTable = try XCTUnwrap(tables["ru"])
+        for key in cleanupNoArgKeys {
+            XCTAssertNotEqual(nlTable[key], enTable[key], "Dutch translation missing for '\(key)'")
+            XCTAssertNotEqual(ruTable[key], enTable[key], "Russian translation missing for '\(key)'")
+        }
     }
 }
 

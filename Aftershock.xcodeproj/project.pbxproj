@@ -53,6 +53,7 @@
 		6FA100322B00000100AA0001 /* NodelistViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA100312B00000100AA0001 /* NodelistViewController.swift */; };
 		6FA100342B00000100AA0001 /* MailNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA100332B00000100AA0001 /* MailNotificationManager.swift */; };
 		6FA100362B00000100AA0001 /* NetmailRecipientLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA100352B00000100AA0001 /* NetmailRecipientLookup.swift */; };
+		6FA100382B00000100AA0001 /* MailCleanupManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA100372B00000100AA0001 /* MailCleanupManager.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -131,6 +132,7 @@
 		6FA100312B00000100AA0001 /* NodelistViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodelistViewController.swift; sourceTree = "<group>"; };
 		6FA100332B00000100AA0001 /* MailNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailNotificationManager.swift; sourceTree = "<group>"; };
 		6FA100352B00000100AA0001 /* NetmailRecipientLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetmailRecipientLookup.swift; sourceTree = "<group>"; };
+		6FA100372B00000100AA0001 /* MailCleanupManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailCleanupManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -300,6 +302,7 @@
 				6FA1002F2B00000100AA0001 /* NodelistManager.swift */,
 				6FA100332B00000100AA0001 /* MailNotificationManager.swift */,
 				6FA100352B00000100AA0001 /* NetmailRecipientLookup.swift */,
+				6FA100372B00000100AA0001 /* MailCleanupManager.swift */,
 			);
 			path = FidoNet;
 			sourceTree = "<group>";
@@ -540,6 +543,7 @@
 				6FA100322B00000100AA0001 /* NodelistViewController.swift in Sources */,
 				6FA100342B00000100AA0001 /* MailNotificationManager.swift in Sources */,
 				6FA100362B00000100AA0001 /* NetmailRecipientLookup.swift in Sources */,
+				6FA100382B00000100AA0001 /* MailCleanupManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

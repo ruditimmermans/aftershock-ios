@@ -36,6 +36,9 @@ public class SettingsHelper {
     public static let DEFAULT_NODELIST_URL = "https://nodelist.fidonet.cc/nodelists"
     public static let DEFAULT_NOTIFY_NETMAIL_ENABLED = true
     public static let DEFAULT_NOTIFY_ECHOMAIL_MODE = "personal"
+    public static let DEFAULT_MONTHLY_CLEAN_ECHOMAIL = false
+    public static let DEFAULT_MONTHLY_CLEAN_NETMAIL = false
+    public static let DEFAULT_MAIL_RETENTION_DAYS = 30
 
     public static let SUPPORTED_APPEARANCE_MODES: [(value: String, title: String)] = [
         ("system", "System Default"),
@@ -138,6 +141,8 @@ public class SettingsHelper {
         static let nodelistURL = "nodelistURL"
         static let notifyNetmailEnabled = "notifyNetmailEnabled"
         static let notifyEchomailMode = "notifyEchomailMode"
+        static let monthlyCleanEchomail = "monthlyCleanEchomail"
+        static let monthlyCleanNetmail = "monthlyCleanNetmail"
     }
 
     /// Unvalidated editable settings model for binding with UI forms.
@@ -174,6 +179,8 @@ public class SettingsHelper {
         var nodelistURL: String
         var notifyNetmailEnabled: Bool
         var notifyEchomailMode: String
+        var monthlyCleanEchomail: Bool
+        var monthlyCleanNetmail: Bool
 
         public static func defaults() -> RawSettings {
             return RawSettings(
@@ -208,7 +215,9 @@ public class SettingsHelper {
                 nodelistUpdateFrequency: DEFAULT_NODELIST_UPDATE_FREQUENCY,
                 nodelistURL: DEFAULT_NODELIST_URL,
                 notifyNetmailEnabled: DEFAULT_NOTIFY_NETMAIL_ENABLED,
-                notifyEchomailMode: DEFAULT_NOTIFY_ECHOMAIL_MODE
+                notifyEchomailMode: DEFAULT_NOTIFY_ECHOMAIL_MODE,
+                monthlyCleanEchomail: DEFAULT_MONTHLY_CLEAN_ECHOMAIL,
+                monthlyCleanNetmail: DEFAULT_MONTHLY_CLEAN_NETMAIL
             )
         }
     }
@@ -319,7 +328,9 @@ public class SettingsHelper {
             nodelistUpdateFrequency: nodelistFreq,
             nodelistURL: nodelistURLStr,
             notifyNetmailEnabled: readBool(from: defaults, forKey: Keys.notifyNetmailEnabled, defaultValue: DEFAULT_NOTIFY_NETMAIL_ENABLED),
-            notifyEchomailMode: notifyEchomailModeStr
+            notifyEchomailMode: notifyEchomailModeStr,
+            monthlyCleanEchomail: readBool(from: defaults, forKey: Keys.monthlyCleanEchomail, defaultValue: DEFAULT_MONTHLY_CLEAN_ECHOMAIL),
+            monthlyCleanNetmail: readBool(from: defaults, forKey: Keys.monthlyCleanNetmail, defaultValue: DEFAULT_MONTHLY_CLEAN_NETMAIL)
         )
     }
 
@@ -493,6 +504,8 @@ public class SettingsHelper {
 
         settings.notifyNetmailEnabled = raw.notifyNetmailEnabled
         settings.notifyEchomailMode = normalizedNotifyEchomailMode(raw.notifyEchomailMode)
+        settings.monthlyCleanEchomail = raw.monthlyCleanEchomail
+        settings.monthlyCleanNetmail = raw.monthlyCleanNetmail
 
         return settings
     }
@@ -597,6 +610,29 @@ public class SettingsHelper {
         }
     }
 
+    /// Persists monthly mail cleanup preferences immediately so enabling/disabling auto-cleanup takes effect right away,
+    /// even if FidoNet node settings are not yet completely configured.
+    public static func persistMailCleanupPreferences(
+        monthlyCleanEchomail: Bool,
+        monthlyCleanNetmail: Bool,
+        to defaults: UserDefaults = .standard
+    ) {
+        defaults.set(monthlyCleanEchomail, forKey: Keys.monthlyCleanEchomail)
+        defaults.set(monthlyCleanNetmail, forKey: Keys.monthlyCleanNetmail)
+
+        if defaults === UserDefaults.standard {
+            if let current = GlobalSettings.instance.settings {
+                current.monthlyCleanEchomail = monthlyCleanEchomail
+                current.monthlyCleanNetmail = monthlyCleanNetmail
+                GlobalSettings.instance.settings = current
+            } else {
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: GlobalSettings.settingsChangedNotification, object: nil)
+                }
+            }
+        }
+    }
+
     /// Persists raw values directly to UserDefaults (compatible with Settings.bundle keys).
     public static func persistRaw(_ raw: RawSettings, to defaults: UserDefaults = .standard) {
         defaults.set(raw.sysopName.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Keys.sysopName)
@@ -652,6 +688,8 @@ public class SettingsHelper {
         defaults.set(nodelistURL.isEmpty ? DEFAULT_NODELIST_URL : nodelistURL, forKey: Keys.nodelistURL)
         defaults.set(raw.notifyNetmailEnabled, forKey: Keys.notifyNetmailEnabled)
         defaults.set(normalizedNotifyEchomailMode(raw.notifyEchomailMode), forKey: Keys.notifyEchomailMode)
+        defaults.set(raw.monthlyCleanEchomail, forKey: Keys.monthlyCleanEchomail)
+        defaults.set(raw.monthlyCleanNetmail, forKey: Keys.monthlyCleanNetmail)
     }
 
     public static func retrieveSettings() throws {

@@ -33,7 +33,7 @@ class AftershockTests: XCTestCase {
     }
 
     func testAboutViewControllerAndVersion() {
-        XCTAssertEqual(AboutViewController.appVersionString, "2.6")
+        XCTAssertEqual(AboutViewController.appVersionString, "2.7")
         XCTAssertEqual(AboutViewController.appDisplayName, "AfterShock IOS")
         XCTAssertEqual(
             AboutViewController.repositoryURLString,
@@ -699,6 +699,80 @@ class AftershockTests: XCTestCase {
         disabledVC.loadViewIfNeeded()
         let (_, disabledSwitch) = try XCTUnwrap(findEnableIPv6Cell(in: disabledVC))
         XCTAssertFalse(disabledSwitch.isOn)
+    }
+
+    func testSettingsViewControllerHasMailCleanupControls() throws {
+        let defaults = UserDefaults.standard
+        let previousEcho = defaults.object(forKey: SettingsHelper.Keys.monthlyCleanEchomail)
+        let previousNet = defaults.object(forKey: SettingsHelper.Keys.monthlyCleanNetmail)
+        let previousSettings = GlobalSettings.instance.settings
+        defer {
+            if let previousEcho = previousEcho {
+                defaults.set(previousEcho, forKey: SettingsHelper.Keys.monthlyCleanEchomail)
+            } else {
+                defaults.removeObject(forKey: SettingsHelper.Keys.monthlyCleanEchomail)
+            }
+            if let previousNet = previousNet {
+                defaults.set(previousNet, forKey: SettingsHelper.Keys.monthlyCleanNetmail)
+            } else {
+                defaults.removeObject(forKey: SettingsHelper.Keys.monthlyCleanNetmail)
+            }
+            GlobalSettings.instance.settings = previousSettings
+            GlobalSettings.instance.invalidate()
+        }
+
+        func findCell(title: String, in vc: SettingsViewController) -> (IndexPath, UITableViewCell)? {
+            let sections = vc.numberOfSections(in: vc.tableView)
+            for section in 0..<sections {
+                let rows = vc.tableView(vc.tableView, numberOfRowsInSection: section)
+                for row in 0..<rows {
+                    let indexPath = IndexPath(row: row, section: section)
+                    let cell = vc.tableView(vc.tableView, cellForRowAt: indexPath)
+                    if cell.textLabel?.text == title {
+                        return (indexPath, cell)
+                    }
+                }
+            }
+            return nil
+        }
+
+        defaults.removeObject(forKey: SettingsHelper.Keys.monthlyCleanEchomail)
+        defaults.removeObject(forKey: SettingsHelper.Keys.monthlyCleanNetmail)
+        GlobalSettings.instance.invalidate()
+        XCTAssertFalse(GlobalSettings.instance.currentMonthlyCleanEchomail)
+        XCTAssertFalse(GlobalSettings.instance.currentMonthlyCleanNetmail)
+
+        let vc = SettingsViewController()
+        vc.loadViewIfNeeded()
+
+        let echoTitle = NSLocalizedString("Monthly Echomail Cleanup", comment: "")
+        let netTitle = NSLocalizedString("Monthly Netmail Cleanup", comment: "")
+        let echoNowTitle = NSLocalizedString("Clean Up Echomail Now", comment: "")
+        let netNowTitle = NSLocalizedString("Clean Up Netmail Now", comment: "")
+
+        let (echoPath, echoCell) = try XCTUnwrap(findCell(title: echoTitle, in: vc))
+        let echoSwitch = try XCTUnwrap(echoCell.accessoryView as? UISwitch)
+        XCTAssertFalse(echoSwitch.isOn)
+
+        let (netPath, netCell) = try XCTUnwrap(findCell(title: netTitle, in: vc))
+        let netSwitch = try XCTUnwrap(netCell.accessoryView as? UISwitch)
+        XCTAssertFalse(netSwitch.isOn)
+
+        XCTAssertNotNil(findCell(title: echoNowTitle, in: vc))
+        XCTAssertNotNil(findCell(title: netNowTitle, in: vc))
+
+        // Toggling either switch persists immediately and updates GlobalSettings
+        echoSwitch.isOn = true
+        echoSwitch.sendActions(for: .valueChanged)
+        let reloadedEchoCell = vc.tableView(vc.tableView, cellForRowAt: echoPath)
+        XCTAssertEqual((reloadedEchoCell.accessoryView as? UISwitch)?.isOn, true)
+        XCTAssertTrue(GlobalSettings.instance.currentMonthlyCleanEchomail)
+
+        netSwitch.isOn = true
+        netSwitch.sendActions(for: .valueChanged)
+        let reloadedNetCell = vc.tableView(vc.tableView, cellForRowAt: netPath)
+        XCTAssertEqual((reloadedNetCell.accessoryView as? UISwitch)?.isOn, true)
+        XCTAssertTrue(GlobalSettings.instance.currentMonthlyCleanNetmail)
     }
 
 }

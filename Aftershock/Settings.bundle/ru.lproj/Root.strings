@@ -2,4 +2,6 @@
 
 "Personal settings" = "Персональные настройки";
 "Enable IPv6 connections" = "Включить IPv6-подключения";
+"Monthly echomail cleanup" = "Ежемесячная очистка Echomail";
+"Monthly netmail cleanup" = "Ежемесячная очистка Netmail";
 

@@ -15,7 +15,7 @@
       "bundleIdentifier": "com.asvcorp.Aftershock",
       "developerName": "Rudi Timmermans",
       "subtitle": "FidoNet Binkp Mailer & Message Reader",
-      "localizedDescription": "AfterShock for iOS is a native FidoNet point mailer and message reader.\n\n• Poll your FidoNet boss via Binkp (binkd) over IPv4 or IPv6 (toggleable in Settings) with CRAM-MD5 & plain-text authentication\n• Process FTS-0001 / FSC-0039 Type 2+ .PKT packets and ZIP ARCmail bundles (.mo0–.su9)\n• Read & write Netmail and Echomail with quote highlighting, kludges, and codepages (CP437, CP858, CP850, CP1252, LATIN-9, CP866, CP1251, UTF-8)\n• Local FidoNet Address Book and Nodelist with live recipient autocomplete while composing Netmail\n• Automatic scheduled polling at configurable daily times\n• In-app Settings for your node number, boss node number, and all preferences\n• Fully translated into Dutch (Nederlands), Russian, and English, with localized Binkp & Tosser console logs across all supported languages",
+      "localizedDescription": "AfterShock for iOS is a native FidoNet point mailer and message reader.\n\n• Poll your FidoNet boss via Binkp (binkd) over IPv4 or IPv6 (toggleable in Settings) with CRAM-MD5 & plain-text authentication\n• Process FTS-0001 / FSC-0039 Type 2+ .PKT packets and ZIP ARCmail bundles (.mo0–.su9)\n• Read & write Netmail and Echomail with quote highlighting, kludges, and codepages (CP437, CP858, CP850, CP1252, LATIN-9, CP866, CP1251, UTF-8)\n• Local FidoNet Address Book and Nodelist with live recipient autocomplete while composing Netmail\n• Automatic scheduled polling at configurable daily times\n• In-app Settings for your node number, boss node number, and all preferences\n• Manual and optional monthly automatic cleanup for read Echomail and Netmail older than 30 days\n• Fully translated into Dutch (Nederlands), Russian, and English, with localized Binkp & Tosser console logs across all supported languages",
       "iconURL": "https://raw.githubusercontent.com/ruditimmermans/aftershock-ios/master/Aftershock/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "tintColor": "15337F",
       "category": "utilities",
@@ -397,6 +397,15 @@
     }
   ],
   "news": [
+    {
+      "title": "AfterShock iOS 2.7 Released",
+      "identifier": "aftershock-ios-2.7",
+      "caption": "Adds manual and optional monthly automatic cleanup for Echomail and Netmail in Settings, removing read messages older than 30 days while keeping unread messages, unsent outbound mail, and echo area subscriptions intact.",
+      "date": "2027-01-02T09:01:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
     {
       "title": "AfterShock iOS 2.6 Released",
       "identifier": "aftershock-ios-2.6",
