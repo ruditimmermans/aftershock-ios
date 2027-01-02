@@ -226,6 +226,7 @@
 "Socket I/O error: %@" = "Ошибка ввода-вывода сокета: %@";
 "unable to establish TCP connection" = "не удалось установить TCP-соединение";
 "IPv6 connections are disabled in Settings" = "Подключения IPv6 отключены в настройках";
+"Local network access denied — allow Local Network in iOS Settings" = "Доступ к локальной сети запрещён — разрешите «Локальная сеть» в настройках iOS";
 "timed out" = "превышено время ожидания";
 "Invalid frame header" = "Некорректный заголовок кадра";
 "Unknown or empty Binkp command frame" = "Неизвестный или пустой командный кадр Binkp";

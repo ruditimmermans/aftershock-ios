@@ -2823,6 +2823,114 @@ class BinkpAndPacketTests: XCTestCase {
         closeSocketFd(v6ServerFd)
         v6Closed = true
     }
+
+    func testBinkpGlobalIPv6LiteralParsingValidationAndPersistence() throws {
+        let globalIPv6 = "2a02:a03f:83a9:c400:4df3:890a:8ec1:7cc0"
+
+        // 1. Bare and bracketed parsing for global IPv6 literals
+        let bare = try XCTUnwrap(BinkpTCPSocket.parseEndpoint(host: globalIPv6, defaultPort: 24554))
+        XCTAssertEqual(bare.connectHost, globalIPv6)
+        XCTAssertEqual(bare.displayHost, "[\(globalIPv6)]")
+        XCTAssertEqual(bare.port, 24554)
+
+        let bracketed = try XCTUnwrap(BinkpTCPSocket.parseEndpoint(host: "[\(globalIPv6)]:24555", defaultPort: 24554))
+        XCTAssertEqual(bracketed.connectHost, globalIPv6)
+        XCTAssertEqual(bracketed.displayHost, "[\(globalIPv6)]")
+        XCTAssertEqual(bracketed.port, 24555)
+
+        XCTAssertTrue(BinkpTCPSocket.isIPv6Literal(globalIPv6))
+        XCTAssertTrue(BinkpTCPSocket.isIPv6Literal("[\(globalIPv6)]"))
+        XCTAssertTrue(BinkpTCPSocket.isIPv6Literal(globalIPv6.uppercased()))
+        XCTAssertTrue(BinkpTCPSocket.isIPv6Literal("::ffff:192.0.2.1"))
+        XCTAssertTrue(BinkpTCPSocket.isIPv6Literal("fe80::1%en0"))
+
+        // Reject malformed multi-colon strings and empty/whitespace zone IDs
+        XCTAssertFalse(BinkpTCPSocket.isIPv6Literal("fe80::1%"))
+        XCTAssertFalse(BinkpTCPSocket.isIPv6Literal("fe80::1%en 0"))
+        XCTAssertFalse(BinkpTCPSocket.isIPv6Literal("foo:bar:baz"))
+        XCTAssertNil(BinkpTCPSocket.parseEndpoint(host: "foo:bar:baz", defaultPort: 24554))
+        XCTAssertNil(BinkpTCPSocket.parseEndpoint(host: "[foo:bar]", defaultPort: 24554))
+        XCTAssertNil(BinkpTCPSocket.parseEndpoint(host: "\(globalIPv6):24554", defaultPort: 24554))
+        XCTAssertNil(BinkpTCPSocket.parseEndpoint(host: "[fe80::1%]", defaultPort: 24554))
+
+        // 2. Settings validation and UserDefaults round-trip preserve the IPv6 address
+        let suiteName = "AftershockGlobalIPv6Test_\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var raw = SettingsHelper.RawSettings.defaults()
+        raw.sysopName = "Rudi Timmermans"
+        raw.stationName = "AfterShock Point"
+        raw.location = "Belgium"
+        raw.ftnAddrs = "2:292/854.1"
+        raw.uplinkFtnAddr = "2:292/854"
+        raw.uplinkInetAddr = "  \(globalIPv6)  "
+        raw.uplinkInetPort = "24554"
+
+        let saved = try SettingsHelper.saveSettings(raw, to: defaults)
+        XCTAssertEqual(saved.uplinkInetAddress, globalIPv6)
+        XCTAssertEqual(saved.uplinkInetPort, 24554)
+        XCTAssertTrue(saved.enableIPv6)
+
+        let retrieved = try SettingsHelper.retrieveSettings(from: defaults)
+        XCTAssertEqual(retrieved.uplinkInetAddress, globalIPv6)
+        let resolvedDisplay = BinkpTCPSocket.resolveDisplayEndpoint(
+            host: retrieved.uplinkInetAddress,
+            port: retrieved.uplinkInetPort
+        )
+        XCTAssertEqual(resolvedDisplay.host, "[\(globalIPv6)]")
+        XCTAssertEqual(resolvedDisplay.port, 24554)
+
+        // 3. Disabling IPv6 rejects the global IPv6 address explicitly
+        let disabledSocket = BinkpTCPSocket(ipv6Enabled: false)
+        XCTAssertThrowsError(try disabledSocket.connect(host: globalIPv6, port: 24554, timeout: 5)) { error in
+            guard case BinkpTransportError.connectionFailed(let host, let port, let details) = error else {
+                XCTFail("Expected connectionFailed when IPv6 is disabled, got \(error)")
+                return
+            }
+            XCTAssertEqual(host, "[\(globalIPv6)]")
+            XCTAssertEqual(port, 24554)
+            XCTAssertEqual(details, NSLocalizedString("IPv6 connections are disabled in Settings", comment: ""))
+        }
+
+        // 4. BinkpClient passes unbracketed global IPv6 target and allowIPv6 flag to transport
+        final class RecordingBinkpTransport: BinkpTransport {
+            var recordedHost: String?
+            var recordedPort: Int?
+            var recordedAllowIPv6: Bool?
+
+            func connect(host: String, port: Int, timeout: TimeInterval) throws {
+                try connect(host: host, port: port, timeout: timeout, allowIPv6: true)
+            }
+
+            func connect(host: String, port: Int, timeout: TimeInterval, allowIPv6: Bool) throws {
+                recordedHost = host
+                recordedPort = port
+                recordedAllowIPv6 = allowIPv6
+                throw BinkpTransportError.connectionFailed(host: "[\(host)]", port: port, details: "stubbed")
+            }
+
+            func writeFrame(_ frame: BinkpFrame, timeout: TimeInterval) throws {}
+            func readFrame(timeout: TimeInterval) throws -> BinkpFrame { throw BinkpTransportError.connectionClosed }
+            func hasReadableData(timeoutMs: Int32) throws -> Bool { return false }
+            func close() {}
+            func cancel() {}
+        }
+
+        let spy = RecordingBinkpTransport()
+        let storage = MailStorage(rootDirectory: tempRoot)
+        let settings = InstanceSettings(retrieved)
+        var logs: [String] = []
+        let client = BinkpClient(settings: settings, storage: storage, transport: spy) { logs.append($0) }
+        XCTAssertThrowsError(try client.poll())
+        XCTAssertEqual(spy.recordedHost, globalIPv6)
+        XCTAssertEqual(spy.recordedPort, 24554)
+        XCTAssertEqual(spy.recordedAllowIPv6, true)
+        XCTAssertTrue(logs.contains { $0.contains("[\(globalIPv6)]:24554") })
+    }
 }
 
 private func closeSocketFd(_ fd: Int32) {
