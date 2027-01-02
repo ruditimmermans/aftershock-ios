@@ -1142,6 +1142,10 @@ private final class SettingsTextFieldCell: UITableViewCell, UITextFieldDelegate 
         textField.resignFirstResponder()
     }
 
+    func textFieldDidEndEditing(_ textField: UITextField) {
+        onTextChanged?(textField.text ?? "")
+    }
+
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         textField.resignFirstResponder()
         return true

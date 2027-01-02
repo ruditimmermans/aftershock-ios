@@ -87,7 +87,7 @@ public final class BinkpTCPSocket: BinkpTransport {
             guard let closeIdx = trimmed.firstIndex(of: "]") else { return nil }
             let insideStart = trimmed.index(after: trimmed.startIndex)
             let inside = String(trimmed[insideStart..<closeIdx])
-            guard !inside.isEmpty, inside.contains(":"), !inside.contains("[") else {
+            guard !inside.isEmpty, inside.contains(":"), !inside.contains("["), isIPv6Literal(inside) else {
                 return nil
             }
             let remainder = trimmed[trimmed.index(after: closeIdx)...]
@@ -125,6 +125,7 @@ public final class BinkpTCPSocket: BinkpTransport {
             }
             return ParsedEndpoint(connectHost: hostPart, displayHost: hostPart, port: parsedPort)
         } else {
+            guard isIPv6Literal(trimmed) else { return nil }
             return ParsedEndpoint(connectHost: trimmed, displayHost: "[\(trimmed)]", port: defaultPort)
         }
     }
@@ -146,13 +147,26 @@ public final class BinkpTCPSocket: BinkpTransport {
         } else {
             bare = trimmed
         }
+        guard !bare.isEmpty else { return false }
+
+        let parts = bare.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false)
+        let base: String
+        if parts.count == 2 {
+            let scope = parts[1]
+            guard !scope.isEmpty, scope.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
+                return false
+            }
+            base = String(parts[0])
+        } else {
+            base = bare
+        }
+
         #if canImport(Network)
         if IPv6Address(bare) != nil {
             return true
         }
         #endif
         var addr = in6_addr()
-        let base = bare.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? bare
         return base.withCString { inet_pton(AF_INET6, $0, &addr) } == 1
     }
 
@@ -212,6 +226,7 @@ public final class BinkpTCPSocket: BinkpTransport {
     private var isReady = false
     private var connectError: BinkpTransportError?
     private var lastWaitingError: NWError?
+    private var lastPathWasLocalNetworkDenied = false
     private var readBuffer = Data()
     private var readOffset = 0
     private var eofReached = false
@@ -270,14 +285,30 @@ public final class BinkpTCPSocket: BinkpTransport {
 
         close()
 
+        let parsedIPv6 = IPv6Address(endpoint.connectHost)
+        let isTargetIPv6 = (parsedIPv6 != nil) || BinkpTCPSocket.isIPv6Literal(endpoint.connectHost)
+
         let tcpOptions = NWProtocolTCP.Options()
         tcpOptions.noDelay = true
         let parameters = NWParameters(tls: nil, tcp: tcpOptions)
         if let ipOptions = parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options {
-            ipOptions.version = allowIPv6 ? .any : .v4
+            if !allowIPv6 {
+                ipOptions.version = .v4
+            } else if isTargetIPv6, !(parsedIPv6?.isIPv4Mapped ?? false) {
+                ipOptions.version = .v6
+            } else {
+                ipOptions.version = .any
+            }
         }
 
-        let nwHost = NWEndpoint.Host(endpoint.connectHost)
+        let nwHost: NWEndpoint.Host
+        if let ipv6 = parsedIPv6 {
+            nwHost = .ipv6(ipv6)
+        } else if let ipv4 = IPv4Address(endpoint.connectHost) {
+            nwHost = .ipv4(ipv4)
+        } else {
+            nwHost = NWEndpoint.Host(endpoint.connectHost)
+        }
         let conn = NWConnection(host: nwHost, port: nwPort, using: parameters)
 
         condition.lock()
@@ -286,6 +317,7 @@ public final class BinkpTCPSocket: BinkpTransport {
         isReady = false
         connectError = nil
         lastWaitingError = nil
+        lastPathWasLocalNetworkDenied = false
         readBuffer.removeAll(keepingCapacity: false)
         readOffset = 0
         eofReached = false
@@ -294,6 +326,16 @@ public final class BinkpTCPSocket: BinkpTransport {
         let gen = connectionGeneration
         self.connection = conn
         condition.unlock()
+
+        conn.pathUpdateHandler = { [weak self] path in
+            guard let self = self else { return }
+            self.condition.lock()
+            defer { self.condition.unlock() }
+            guard self.connectionGeneration == gen else { return }
+            if #available(iOS 14.2, *) {
+                self.lastPathWasLocalNetworkDenied = (path.unsatisfiedReason == .localNetworkDenied)
+            }
+        }
 
         conn.stateUpdateHandler = { [weak self] newState in
             guard let self = self else { return }
@@ -304,14 +346,20 @@ public final class BinkpTCPSocket: BinkpTransport {
             switch newState {
             case .ready:
                 self.isReady = true
+                self.lastWaitingError = nil
+                self.lastPathWasLocalNetworkDenied = false
                 self.condition.broadcast()
 
             case .waiting(let error):
                 self.lastWaitingError = error
+                if #available(iOS 14.2, *) {
+                    if let path = conn.currentPath {
+                        self.lastPathWasLocalNetworkDenied = (path.unsatisfiedReason == .localNetworkDenied)
+                    }
+                }
                 if let terminal = self.terminalErrorIfUnrecoverableWaiting(
                     error,
                     connection: conn,
-                    connectHost: endpoint.connectHost,
                     displayHost: endpoint.displayHost,
                     port: endpoint.port
                 ) {
@@ -321,11 +369,23 @@ public final class BinkpTCPSocket: BinkpTransport {
 
             case .failed(let error):
                 if !self.isReady && self.connectError == nil {
-                    self.connectError = self.mapConnectError(
-                        error,
-                        host: endpoint.displayHost,
-                        port: endpoint.port
-                    )
+                    var localNetworkDenied = self.lastPathWasLocalNetworkDenied
+                    if #available(iOS 14.2, *) {
+                        localNetworkDenied = localNetworkDenied || (conn.currentPath?.unsatisfiedReason == .localNetworkDenied)
+                    }
+                    if localNetworkDenied {
+                        self.connectError = .connectionFailed(
+                            host: endpoint.displayHost,
+                            port: endpoint.port,
+                            details: NSLocalizedString("Local network access denied — allow Local Network in iOS Settings", comment: "")
+                        )
+                    } else {
+                        self.connectError = self.mapConnectError(
+                            error,
+                            host: endpoint.displayHost,
+                            port: endpoint.port
+                        )
+                    }
                 }
                 self.eofReached = true
                 if self.streamError == nil {
@@ -375,7 +435,13 @@ public final class BinkpTCPSocket: BinkpTransport {
             let remaining = deadline - ProcessInfo.processInfo.systemUptime
             if remaining <= 0 {
                 let err: BinkpTransportError
-                if let waitingErr = lastWaitingError {
+                if lastPathWasLocalNetworkDenied {
+                    err = .connectionFailed(
+                        host: endpoint.displayHost,
+                        port: endpoint.port,
+                        details: NSLocalizedString("Local network access denied — allow Local Network in iOS Settings", comment: "")
+                    )
+                } else if let waitingErr = lastWaitingError {
                     err = mapConnectError(waitingErr, host: endpoint.displayHost, port: endpoint.port)
                 } else {
                     err = .connectionFailed(
@@ -555,7 +621,6 @@ public final class BinkpTCPSocket: BinkpTransport {
     private func terminalErrorIfUnrecoverableWaiting(
         _ error: NWError,
         connection: NWConnection,
-        connectHost: String,
         displayHost: String,
         port: Int
     ) -> BinkpTransportError? {
@@ -565,25 +630,26 @@ public final class BinkpTCPSocket: BinkpTransport {
             }
         }
 
+        let pathSatisfied = (connection.currentPath?.status ?? .satisfied) == .satisfied
+
         switch error {
         case .dns(let dnsCode):
             // -65570 = kDNSServiceErr_PolicyDenied (Local Network permission / policy wait)
             if dnsCode == -65570 {
                 return nil
             }
-            if (connection.currentPath?.status ?? .satisfied) == .satisfied {
+            if pathSatisfied {
                 return .dnsResolutionFailed(host: displayHost, details: nwErrorDetails(error))
             }
             return nil
 
         case .posix(let code):
-            if code == .ECONNREFUSED || code == .ECONNRESET || code == .ECONNABORTED {
-                return .connectionFailed(host: displayHost, port: port, details: nwErrorDetails(error))
-            }
-            if (code == .ENETUNREACH || code == .EHOSTUNREACH || code == .EADDRNOTAVAIL || code == .ENETDOWN),
-               let path = connection.currentPath,
-               path.status == .unsatisfied,
-               !isPotentiallyLocalHost(connectHost) {
+            // Only fail fast during .waiting for active peer/loopback refusals on a satisfied path.
+            // Path-unavailability errors (ENETUNREACH, EHOSTUNREACH, EADDRNOTAVAIL, ENETDOWN) can
+            // occur transiently for IPv6 global unicast addresses on local subnets (Local Network
+            // Privacy) or while Network.framework brings up an IPv6-capable path (such as cellular
+            // when Wi-Fi is IPv4-only).
+            if pathSatisfied && (code == .ECONNREFUSED || code == .ECONNRESET || code == .ECONNABORTED) {
                 return .connectionFailed(host: displayHost, port: port, details: nwErrorDetails(error))
             }
             return nil
@@ -591,29 +657,6 @@ public final class BinkpTCPSocket: BinkpTransport {
         default:
             return nil
         }
-    }
-
-    private func isPotentiallyLocalHost(_ connectHost: String) -> Bool {
-        let lowered = connectHost.lowercased()
-        if lowered == "localhost" || lowered.hasSuffix(".local") {
-            return true
-        }
-        if lowered == "::1" || lowered.hasPrefix("fe8") || lowered.hasPrefix("fe9")
-            || lowered.hasPrefix("fea") || lowered.hasPrefix("feb")
-            || lowered.hasPrefix("fc") || lowered.hasPrefix("fd") {
-            return true
-        }
-        if lowered.hasPrefix("127.") || lowered.hasPrefix("10.")
-            || lowered.hasPrefix("192.168.") || lowered.hasPrefix("169.254.") {
-            return true
-        }
-        if lowered.hasPrefix("172.") {
-            let parts = lowered.split(separator: ".")
-            if parts.count >= 2, let second = Int(parts[1]), (16...31).contains(second) {
-                return true
-            }
-        }
-        return false
     }
 
     private func mapConnectError(_ error: NWError, host: String, port: Int) -> BinkpTransportError {
@@ -741,7 +784,8 @@ public final class BinkpTCPSocket: BinkpTransport {
         lock.unlock()
 
         var hints = addrinfo()
-        hints.ai_family = allowIPv6 ? AF_UNSPEC : AF_INET
+        let isTargetIPv6 = BinkpTCPSocket.isIPv6Literal(endpoint.connectHost)
+        hints.ai_family = isTargetIPv6 ? AF_INET6 : (allowIPv6 ? AF_UNSPEC : AF_INET)
         #if canImport(Darwin)
         hints.ai_socktype = SOCK_STREAM
         #else

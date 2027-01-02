@@ -378,6 +378,15 @@
   ],
   "news": [
     {
+      "title": "AfterShock iOS 2.6 Released",
+      "identifier": "aftershock-ios-2.6",
+      "caption": "Fixes Binkp polling to global IPv6 BOSS addresses on local networks and dual-stack connections by explicitly configuring IPv6 paths, avoiding premature aborts during Local Network prompts, and flushing Settings text edits reliably.",
+      "date": "2027-01-02T08:23:00Z",
+      "tintColor": "15337F",
+      "appID": "com.asvcorp.Aftershock",
+      "notify": true
+    },
+    {
       "title": "AfterShock iOS 2.5 Released",
       "identifier": "aftershock-ios-2.5",
       "caption": "Places the cursor directly in the To field when composing new Netmail or Echomail messages, adds dual-stack IPv6 support for Binkp, and adds an Enable IPv6 Connections toggle in Settings.",

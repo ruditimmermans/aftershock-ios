@@ -361,6 +361,7 @@
 "Socket I/O error: %@" = "Socket-I/O-fout: %@";
 "unable to establish TCP connection" = "kan geen TCP-verbinding opzetten";
 "IPv6 connections are disabled in Settings" = "IPv6-verbindingen zijn uitgeschakeld in Instellingen";
+"Local network access denied — allow Local Network in iOS Settings" = "Toegang tot lokaal netwerk geweigerd — sta Lokaal netwerk toe in iOS-instellingen";
 "timed out" = "time-out opgetreden";
 "Invalid frame header" = "Ongeldige frameheader";
 "Unknown or empty Binkp command frame" = "Onbekend of leeg Binkp-commandoframe";
