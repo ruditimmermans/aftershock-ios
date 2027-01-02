@@ -62,12 +62,12 @@ public final class BinkpClient {
     public init(
         settings: InstanceSettings,
         storage: MailStorage = .shared,
-        transport: BinkpTransport = BinkpTCPSocket(),
+        transport: BinkpTransport? = nil,
         logger: @escaping (String) -> Void = { Logger.instance.log(message: $0) }
     ) {
         self.settings = settings
         self.storage = storage
-        self.transport = transport
+        self.transport = transport ?? BinkpTCPSocket(ipv6Enabled: settings.enableIPv6)
         self.logger = logger
     }
 
@@ -85,13 +85,25 @@ public final class BinkpClient {
         let timeout = TimeInterval(settings.connectionTimeout)
         var result = BinkpSessionResult()
 
+        let displayEndpoint = BinkpTCPSocket.resolveDisplayEndpoint(
+            host: settings.uplinkInetAddress,
+            port: settings.uplinkInetPort
+        )
         logger(String(
             format: NSLocalizedString("Binkp: connecting to %@:%d (boss %@)...", comment: ""),
-            settings.uplinkInetAddress,
-            settings.uplinkInetPort,
+            displayEndpoint.host,
+            displayEndpoint.port,
             settings.uplinkFtnAddress.string4D
         ))
-        try transport.connect(host: settings.uplinkInetAddress, port: settings.uplinkInetPort, timeout: timeout)
+        if !settings.enableIPv6 {
+            logger(NSLocalizedString("Binkp: IPv6 disabled (IPv4 only)", comment: ""))
+        }
+        try transport.connect(
+            host: settings.uplinkInetAddress,
+            port: settings.uplinkInetPort,
+            timeout: timeout,
+            allowIPv6: settings.enableIPv6
+        )
         defer { transport.close() }
         logger(NSLocalizedString("Binkp: TCP connection established", comment: ""))
 
@@ -185,7 +197,7 @@ public final class BinkpClient {
     // MARK: - Handshake Helpers
 
     private func sendLocalIntroduction(timeout: TimeInterval) throws {
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.4"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.5"
         let rfcDate = BinkpClient.formatBinkpTime(Date())
 
         try transport.writeFrame(.command(.mNul, "SYS \(settings.stationName)"), timeout: timeout)

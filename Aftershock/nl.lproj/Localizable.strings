@@ -151,6 +151,7 @@
 "Your Name (Sysop)" = "Uw naam (Sysop)";
 "Station Name" = "Systeemnaam";
 "Station Location" = "Locatie van het station";
+"Enable IPv6 Connections" = "IPv6-verbindingen inschakelen";
 "Use CRAM-MD5 Authentication" = "CRAM-MD5-authenticatie gebruiken";
 "Auto-Toss After Poll" = "Automatisch verwerken na poll";
 "Connection Timeout (sec)" = "Verbindingstime-out (sec)";
@@ -315,6 +316,7 @@
 "Poll failed: %@" = "Poll mislukt: %@";
 "Cancelling Binkp session..." = "Binkp-sessie annuleren...";
 "Binkp: connecting to %@:%d (boss %@)..." = "Binkp: verbinden met %@:%d (boss %@)...";
+"Binkp: IPv6 disabled (IPv4 only)" = "Binkp: IPv6 uitgeschakeld (alleen IPv4)";
 "Binkp: TCP connection established" = "Binkp: TCP-verbinding tot stand gebracht";
 "Binkp: sending ADR %@" = "Binkp: ADR verzenden: %@";
 "Binkp: remote ADR: %@" = "Binkp: extern ADR: %@";
@@ -358,6 +360,7 @@
 "Binkp protocol error: %@" = "Binkp-protocolfout: %@";
 "Socket I/O error: %@" = "Socket-I/O-fout: %@";
 "unable to establish TCP connection" = "kan geen TCP-verbinding opzetten";
+"IPv6 connections are disabled in Settings" = "IPv6-verbindingen zijn uitgeschakeld in Instellingen";
 "timed out" = "time-out opgetreden";
 "Invalid frame header" = "Ongeldige frameheader";
 "Unknown or empty Binkp command frame" = "Onbekend of leeg Binkp-commandoframe";

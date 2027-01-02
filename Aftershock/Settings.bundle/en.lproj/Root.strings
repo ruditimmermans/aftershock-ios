@@ -12,6 +12,7 @@
 "Primary uplink TCP port" = "Primary uplink TCP port";
 "Primary uplink password" = "Primary uplink password";
 "Packet password (max 8 chars)" = "Packet password (max 8 chars)";
+"Enable IPv6 connections" = "Enable IPv6 connections";
 "Use CRAM-MD5 authentication" = "Use CRAM-MD5 authentication";
 "Auto-toss packets after poll" = "Auto-toss packets after poll";
 "Connection timeout (sec)" = "Connection timeout (sec)";

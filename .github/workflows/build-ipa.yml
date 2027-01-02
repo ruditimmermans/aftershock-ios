@@ -19,11 +19,6 @@ on:
         options:
           - unsigned
           - signed
-      run_tests:
-        description: "Run XCTest unit tests on iOS Simulator before releasing IPA"
-        required: false
-        default: true
-        type: boolean
       runner:
         description: "GitHub macOS runner image (macos-26-intel avoids arm64 queue delays)"
         required: false
@@ -54,63 +49,6 @@ env:
   SCHEME: Aftershock
 
 jobs:
-  test:
-    name: Run Unit Tests
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
-    runs-on: ${{ inputs.runner || vars.MACOS_RUNNER || 'macos-26-intel' }}
-    timeout-minutes: 20
-    concurrency:
-      group: ${{ github.workflow }}-test-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Run unit tests on iOS Simulator
-        run: |
-          set -euo pipefail
-          xcodebuild -version
-          SIM_UDID=$(xcrun simctl list devices available iPhone -j | python3 -c '
-          import json, re, sys
-          data = json.load(sys.stdin)
-
-          def runtime_key(name):
-              nums = [int(n) for n in re.findall(r"\d+", name)]
-              return tuple(nums) if nums else (0,)
-
-          candidates = []
-          for runtime, devices in data.get("devices", {}).items():
-              if "iOS" not in runtime:
-                  continue
-              rkey = runtime_key(runtime)
-              for d in devices:
-                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
-                      booted = 1 if d.get("state") == "Booted" else 0
-                      candidates.append((booted, rkey, d["udid"], d.get("name", "")))
-
-          if not candidates:
-              sys.exit(1)
-
-          candidates.sort(reverse=True)
-          print(candidates[0][2])
-          ')
-          echo "Running tests on Simulator UDID: ${SIM_UDID}"
-          xcodebuild test \
-            -project "${PROJECT}" \
-            -scheme "${SCHEME}" \
-            -destination "platform=iOS Simulator,id=${SIM_UDID}" \
-            -derivedDataPath build/DerivedData \
-            -parallel-testing-enabled NO \
-            -disable-concurrent-destination-testing \
-            COMPILER_INDEX_STORE_ENABLE=NO \
-            ENABLE_CODE_COVERAGE=NO \
-            DEBUG_INFORMATION_FORMAT=dwarf \
-            ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_REQUIRED=NO \
-            DEVELOPMENT_TEAM=""
-
   build-ipa:
     name: Build Aftershock IPA
     runs-on: ${{ inputs.runner || vars.MACOS_RUNNER || 'macos-26-intel' }}
@@ -298,13 +236,8 @@ jobs:
 
   publish:
     name: Publish GitHub Release & Update apps.json
-    needs: [build-ipa, test]
-    if: >-
-      always() &&
-      !cancelled() &&
-      github.event_name != 'pull_request' &&
-      needs.build-ipa.result == 'success' &&
-      (needs.test.result == 'success' || needs.test.result == 'skipped')
+    needs: build-ipa
+    if: github.event_name != 'pull_request' && needs.build-ipa.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 

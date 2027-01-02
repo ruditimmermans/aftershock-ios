@@ -19,6 +19,7 @@ public class SettingsHelper {
 
     public static let DEFAULT_BINKP_PORT = 24554
     public static let DEFAULT_CONNECTION_TIMEOUT = 30
+    public static let DEFAULT_ENABLE_IPV6 = true
     public static let DEFAULT_NODELIST_ATTRS = "115200,TCP,BINKP"
     public static let DEFAULT_AUTO_POLL_TIMES_STRING = "08:00, 20:00"
     public static let DEFAULT_AUTO_POLL_TIMES: [ScheduledPollTime] = [
@@ -116,6 +117,7 @@ public class SettingsHelper {
         static let uplinkPassword = "uplinkPassword"
         static let packetPassword = "packetPassword"
         static let useCramMD5 = "useCramMD5"
+        static let enableIPv6 = "enableIPv6"
         static let autoTossAfterPoll = "autoTossAfterPoll"
         static let connectionTimeout = "connectionTimeout"
         static let autoPollEnabled = "autoPollEnabled"
@@ -151,6 +153,7 @@ public class SettingsHelper {
         var uplinkPassword: String
         var packetPassword: String
         var useCramMD5: Bool
+        var enableIPv6: Bool
         var autoTossAfterPoll: Bool
         var connectionTimeout: String
         var autoPollEnabled: Bool
@@ -185,6 +188,7 @@ public class SettingsHelper {
                 uplinkPassword: "",
                 packetPassword: "",
                 useCramMD5: true,
+                enableIPv6: DEFAULT_ENABLE_IPV6,
                 autoTossAfterPoll: true,
                 connectionTimeout: String(DEFAULT_CONNECTION_TIMEOUT),
                 autoPollEnabled: false,
@@ -295,6 +299,7 @@ public class SettingsHelper {
             uplinkPassword: defaults.string(forKey: Keys.uplinkPassword) ?? "",
             packetPassword: defaults.string(forKey: Keys.packetPassword) ?? "",
             useCramMD5: readBool(from: defaults, forKey: Keys.useCramMD5, defaultValue: true),
+            enableIPv6: readBool(from: defaults, forKey: Keys.enableIPv6, defaultValue: DEFAULT_ENABLE_IPV6),
             autoTossAfterPoll: readBool(from: defaults, forKey: Keys.autoTossAfterPoll, defaultValue: true),
             connectionTimeout: timeoutStr,
             autoPollEnabled: readBool(from: defaults, forKey: Keys.autoPollEnabled, defaultValue: false),
@@ -389,6 +394,9 @@ public class SettingsHelper {
                 throw SettingsError.badUplinkInetAddr
             }
         }
+        if BinkpTCPSocket.parseEndpoint(host: settings.uplinkInetAddress, defaultPort: DEFAULT_BINKP_PORT) == nil {
+            throw SettingsError.badUplinkInetAddr
+        }
 
         let txtPort = raw.uplinkInetPort.trimmingCharacters(in: .whitespacesAndNewlines)
         if txtPort.isEmpty {
@@ -407,6 +415,7 @@ public class SettingsHelper {
         }
 
         settings.useCramMD5 = raw.useCramMD5
+        settings.enableIPv6 = raw.enableIPv6
         settings.autoTossAfterPoll = raw.autoTossAfterPoll
 
         let txtTimeout = raw.connectionTimeout.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -602,6 +611,7 @@ public class SettingsHelper {
         defaults.set(raw.uplinkPassword.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Keys.uplinkPassword)
         defaults.set(raw.packetPassword.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Keys.packetPassword)
         defaults.set(raw.useCramMD5, forKey: Keys.useCramMD5)
+        defaults.set(raw.enableIPv6, forKey: Keys.enableIPv6)
         defaults.set(raw.autoTossAfterPoll, forKey: Keys.autoTossAfterPoll)
         let timeout = raw.connectionTimeout.trimmingCharacters(in: .whitespacesAndNewlines)
         defaults.set(timeout.isEmpty ? String(DEFAULT_CONNECTION_TIMEOUT) : timeout, forKey: Keys.connectionTimeout)

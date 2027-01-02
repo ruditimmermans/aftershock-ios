@@ -77,6 +77,19 @@ public class GlobalSettings {
         }
     }
 
+    public var currentEnableIPv6: Bool {
+        return accessQueue.sync {
+            if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {
+                return current.enableIPv6
+            }
+            return SettingsHelper.readBoolValue(
+                from: .standard,
+                forKey: SettingsHelper.Keys.enableIPv6,
+                defaultValue: SettingsHelper.DEFAULT_ENABLE_IPV6
+            )
+        }
+    }
+
     public var currentNodelistEnabled: Bool {
         return accessQueue.sync {
             if defaultsSettingTimestamp <= loadedSettigsTimeStamp, let current = loadedSettings {

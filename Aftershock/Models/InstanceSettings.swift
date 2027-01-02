@@ -25,6 +25,7 @@ public class InstanceSettings {
     public var uplinkPassword = ""
     public var packetPassword = ""
     public var useCramMD5 = true
+    public var enableIPv6 = SettingsHelper.DEFAULT_ENABLE_IPV6
     public var autoTossAfterPoll = true
     public var connectionTimeout = SettingsHelper.DEFAULT_CONNECTION_TIMEOUT
     public var autoPollEnabled = false
@@ -66,6 +67,7 @@ public class InstanceSettings {
         uplinkPassword = otherSettings.uplinkPassword
         packetPassword = otherSettings.packetPassword
         useCramMD5 = otherSettings.useCramMD5
+        enableIPv6 = otherSettings.enableIPv6
         autoTossAfterPoll = otherSettings.autoTossAfterPoll
         connectionTimeout = otherSettings.connectionTimeout
         autoPollEnabled = otherSettings.autoPollEnabled
